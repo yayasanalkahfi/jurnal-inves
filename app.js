@@ -1,8 +1,17 @@
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
-import { getAuth, signInWithEmailAndPassword, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
+import {
+  getAuth,
+  signInWithEmailAndPassword,
+  signInWithCustomToken,
+  signOut,
+  onAuthStateChanged
+} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
 import { getFirestore, doc, getDoc, setDoc, collection, addDoc, updateDoc, deleteDoc, serverTimestamp, onSnapshot, query, orderBy } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
 import { firebaseConfig, ADMIN_EMAIL, ACCESS_EMAIL } from "./firebase-config.js";
-
+import {
+  registerPasskey,
+  loginWithPasskey
+} from "./passkey-client.js";
 const app=initializeApp(firebaseConfig),auth=getAuth(app),db=getFirestore(app),$=id=>document.getElementById(id);
 const rupiah=n=>new Intl.NumberFormat("id-ID",{style:"currency",currency:"IDR",minimumFractionDigits:2,maximumFractionDigits:2}).format(Number(n)||0);
 const number=n=>Number(n)||0;
@@ -25,7 +34,16 @@ async function logoutAdmin(){
  finally{switchingBackToViewer=false}
 }
 function stopSubscriptions(){unsubscribeSettings?.();unsubStock?.();unsubSavings?.();unsubscribeSettings=unsubStock=unsubSavings=null}
-function updateRole(){document.body.classList.toggle("is-admin",isAdmin);$("adminBtn").classList.toggle("hidden",isAdmin);$("logoutBtn").classList.toggle("hidden",!isAdmin)}
+function updateRole(){
+  document.body.classList.toggle("is-admin",isAdmin);
+  $("adminBtn").classList.toggle("hidden",isAdmin);
+  $("logoutBtn").classList.toggle("hidden",!isAdmin);
+
+  const email=auth.currentUser?.email||"";
+  const allowed=email===ADMIN_EMAIL||email===ACCESS_EMAIL;
+
+  $("registerPasskeyBtn")?.classList.toggle("hidden",!allowed);
+}
 function setSensitive(el,value){if(!el)return;el.dataset.actual=String(value);el.classList.add("sensitive-number");el.textContent=numbersHidden?"••••••":String(value)}
 function applyNumberVisibility(){
  document.body.classList.toggle("numbers-hidden",numbersHidden);
@@ -67,8 +85,47 @@ function subscribeData(){
 function openModal(title,fields,onSubmit){$("modalTitle").textContent=title;$("modalFields").innerHTML=fields;$("formError").textContent="";$("modal").classList.remove("hidden");$("modalForm").onsubmit=async e=>{e.preventDefault();$("formError").textContent="";try{await onSubmit(new FormData($("modalForm")));$("modal").classList.add("hidden")}catch(err){$("formError").textContent=err.message||"Terjadi kesalahan."}}}
 const input=(name,label,type="text",value="",required=true,extra="")=>{const shown=type==="number"&&value!==""&&value!==null&&value!==undefined?Number(value).toFixed(2):String(value??"");const step=type==="number"&&!/\bstep=/.test(extra)?'step="0.01"':"";return `<div class="field"><label>${label}</label><input name="${name}" type="${type}" value="${String(shown).replace(/"/g,"&quot;")}" ${required?"required":""} ${step} ${extra}></div>`};
 const area=(name,label,value="")=>`<div class="field"><label>${label}</label><textarea name="${name}">${String(value||"").replace(/</g,"&lt;")}</textarea></div>`;
-function openLogin(){openModal("Masuk Admin",input("pin","PIN admin","password","",true,'autocomplete="current-password"'),async f=>{await signInWithEmailAndPassword(auth,ADMIN_EMAIL,String(f.get("pin")))});$("modalEyebrow").textContent="AKSES PENGELOLA"}
-function openSettings(){
+function openLogin(){
+  openModal(
+    "Masuk Admin",
+    input(
+      "pin",
+      "PIN admin",
+      "password",
+      "",
+      true,
+      'autocomplete="current-password"'
+    )+
+    `<button type="button" id="adminPasskeyBtn" class="passkey-btn">
+      <span>♧</span> Masuk dengan sidik jari
+    </button>`,
+    async f=>{
+      await signInWithEmailAndPassword(
+        auth,
+        ADMIN_EMAIL,
+        String(f.get("pin"))
+      );
+    }
+  );
+
+  $("modalEyebrow").textContent="AKSES PENGELOLA";
+
+  $("adminPasskeyBtn").onclick=async()=>{
+    const btn=$("adminPasskeyBtn");
+    btn.disabled=true;
+    btn.textContent="Memverifikasi Passkey…";
+
+    try{
+      const user=await loginWithPasskey(auth,"admin");
+      await handleAuthenticatedUser(user);
+      $("modal").classList.add("hidden");
+    }catch(e){
+      $("formError").textContent=e.message||"Autentikasi Admin gagal.";
+      btn.disabled=false;
+      btn.textContent="Masuk dengan sidik jari";
+    }
+  };
+}
  const fields=`<h3 class="form-section-title">A. Nilai awal</h3><p class="form-help">Diisi sekali saat mulai menggunakan jurnal. Ubah hanya jika nilai awal memang perlu dikoreksi.</p>`+input("stockOpeningCash","Saldo awal kas saham (Rp)","number",settings.stockOpeningCash)+input("stockOpeningCapital","Modal awal saham (Rp)","number",settings.stockOpeningCapital)+input("savingsOpeningPrincipal","Saldo awal pasar uang (Rp)","number",settings.savingsOpeningPrincipal)+input("savingsRealized","Riwayat awal imbal hasil (Rp)","number",settings.savingsRealized)+`<hr class="form-divider"><h3 class="form-section-title">B. Pembaruan bulanan</h3><p class="form-help">Untung/rugi saat ini akan ditambahkan ke akumulasi realisasi. Setelah disimpan, kolom ini kembali nol.</p><div class="field"><label>Untung/rugi realisasi saham — akumulasi saat ini</label><input value="${realizedTotal()}" disabled><span class="hint">Dihitung otomatis dari pembaruan bulanan sebelumnya.</span></div>`+input("stockRealizedCurrent","Untung/rugi saat ini (Rp, boleh negatif)","number",0,false,'step="0.01"')+input("stockFloating","Untung/rugi mengambang saat ini (Rp, boleh negatif)","number",settings.stockFloating,false,'step="0.01"');
  openModal("Pengaturan nilai manual",fields,async f=>{const a=number(f.get("stockOpeningCash")),b=number(f.get("stockOpeningCapital")),c=number(f.get("savingsOpeningPrincipal")),d=number(f.get("savingsRealized"));if([a,b,c,d].some(v=>v<0))throw Error("Nilai awal tidak boleh negatif.");await setDoc(doc(db,"portfolio_settings","main"),{stockOpeningCash:a,stockOpeningCapital:b,savingsOpeningPrincipal:c,savingsRealized:d,stockRealized:number(settings.stockRealized)+number(f.get("stockRealizedCurrent")),stockFloating:number(f.get("stockFloating")),updatedAt:serverTimestamp()},{merge:true})});$("modalEyebrow").textContent="NILAI AWAL & PEMBARUAN BULANAN";
 }
@@ -87,6 +144,56 @@ $("adminBtn").onclick=openLogin;$("logoutBtn").onclick=logoutAdmin;$("manualBtn"
 $("toggleNumbers").onclick=()=>{numbersHidden=!numbersHidden;applyNumberVisibility()};
 applyNumberVisibility();
 $("accessForm").addEventListener("submit",async e=>{e.preventDefault();$("accessError").textContent="";try{const pin=$("accessPin").value;await signInWithEmailAndPassword(auth,ACCESS_EMAIL,pin);accessPinForSession=pin;accessGrantedThisLaunch=true;await handleAuthenticatedUser(auth.currentUser);showGate(false)}catch(err){$("accessError").textContent="PIN akses salah atau akun akses belum tersedia.";console.error(err)}});
+$("accessPasskeyBtn")?.addEventListener("click",async()=>{
+  const btn=$("accessPasskeyBtn");
+
+  $("accessError").textContent="";
+  btn.disabled=true;
+  btn.textContent="Memverifikasi Passkey…";
+
+  accessGrantedThisLaunch=true;
+
+  try{
+    const user=await loginWithPasskey(auth,"access");
+    accessPinForSession="";
+    await handleAuthenticatedUser(user);
+    showGate(false);
+  }catch(e){
+    accessGrantedThisLaunch=false;
+    $("accessError").textContent=
+      e.message||"Autentikasi Passkey gagal.";
+    console.error(e);
+  }finally{
+    btn.disabled=false;
+    btn.textContent="Masuk dengan sidik jari";
+  }
+});
+$("registerPasskeyBtn")?.addEventListener("click",async()=>{
+  const email=auth.currentUser?.email;
+  const role=email===ADMIN_EMAIL
+    ?"admin"
+    :email===ACCESS_EMAIL
+      ?"access"
+      :null;
+
+  if(!role){
+    alert("Akun tidak memiliki izin.");
+    return;
+  }
+
+  const btn=$("registerPasskeyBtn");
+  btn.disabled=true;
+
+  try{
+    const result=await registerPasskey(auth,role);
+    alert(result.message||"Passkey berhasil didaftarkan.");
+  }catch(e){
+    alert(e.message||"Pendaftaran Passkey gagal.");
+    console.error(e);
+  }finally{
+    btn.disabled=false;
+  }
+});
 $("closeModal").onclick=$("cancelModal").onclick=()=>$("modal").classList.add("hidden");$("modal").addEventListener("click",e=>{if(e.target===$("modal"))$("modal").classList.add("hidden")});
 document.querySelectorAll(".tab").forEach(b=>b.onclick=()=>{document.querySelectorAll(".tab").forEach(x=>x.classList.toggle("active",x===b));$("stocksPanel").classList.toggle("hidden",b.dataset.tab!=="stocks");$("savingsPanel").classList.toggle("hidden",b.dataset.tab!=="savings")});
 $("speakTotalAssets")?.addEventListener("click",()=>{if(!("speechSynthesis" in window))return;const raw=$("totalAssets").dataset.actual||$("totalAssets").textContent;if(numbersHidden)return;const msg=new SpeechSynthesisUtterance("Total aset keseluruhan "+raw);msg.lang="id-ID";speechSynthesis.cancel();speechSynthesis.speak(msg)});
