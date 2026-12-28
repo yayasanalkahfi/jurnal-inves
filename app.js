@@ -76,7 +76,7 @@ const area=(name,label,value="")=>`<div class="field"><label>${label}</label><te
 function openLogin(){openModal("Masuk Admin",input("pin","PIN admin","password","",true,'autocomplete="current-password"'),async f=>{await signInWithEmailAndPassword(auth,ADMIN_EMAIL,f.get("pin"))});$("modalEyebrow").textContent="AKSES PENGELOLA"}
 function openSettings(){
  const fields=`<h3 class="form-section-title">A. Nilai awal</h3><p class="form-help">Diisi sekali saat mulai menggunakan jurnal. Ubah hanya jika nilai awal memang perlu dikoreksi.</p>`+
- input("stockOpeningCash","Saldo awal kas saham (Rp)","number",settings.stockOpeningCash)+input("stockOpeningCapital","Modal saham awal (Rp)","number",settings.stockOpeningCapital)+input("savingsOpeningPrincipal","Saldo simpanan awal (Rp)","number",settings.savingsOpeningPrincipal)+input("savingsRealized","Riwayat bunga awal (Rp)","number",settings.savingsRealized)+
+ input("stockOpeningCash","Saldo awal kas saham (Rp)","number",settings.stockOpeningCash)+input("stockOpeningCapital","Modal awal saham (Rp)","number",settings.stockOpeningCapital)+input("savingsOpeningPrincipal","Saldo awal pasar uang (Rp)","number",settings.savingsOpeningPrincipal)+input("savingsRealized","Riwayat awal imbal hasil (Rp)","number",settings.savingsRealized)+
  `<hr class="form-divider"><h3 class="form-section-title">B. Pembaruan bulanan</h3><p class="form-help">Untung/rugi saat ini akan ditambahkan ke akumulasi realisasi. Setelah disimpan, kolom ini kembali nol.</p>`+
  `<div class="field"><label>Untung/rugi realisasi saham — akumulasi saat ini</label><input value="${realizedTotal()}" disabled><span class="hint">Dihitung otomatis dari pembaruan bulanan sebelumnya.</span></div>`+
  input("stockRealizedCurrent","Untung/rugi saat ini (Rp, boleh negatif)","number",0,false,'step="0.01"')+input("stockFloating","Untung/rugi mengambang saat ini (Rp, boleh negatif)","number",settings.stockFloating,false,'step="0.01"');
@@ -102,12 +102,12 @@ function openTransaction(isStock,id=null){
   const data={kind,date:f.get("date"),amount,feePercent,feeAmount,realizedProfit,source:(f.get("source")||"").trim(),note:(f.get("note")||"").trim(),updatedAt:serverTimestamp()};
   const rows=arr.filter(t=>t.id!==id).concat({...data,id:"__new__"});
   if(isStock){if(stockCashBalance(rows)<0)throw Error("Saldo kas tidak mencukupi untuk transaksi ini.")}
-  else if(savingsBalance(rows)<0)throw Error("Penarikan melebihi saldo simpanan yang tersedia.");
+  else if(savingsBalance(rows)<0)throw Error("Penarikan melebihi saldo pasar uang yang tersedia.");
   const col=isStock?"stock_transactions":"savings_transactions";
   if(old)await updateDoc(doc(db,col,id),data);else await addDoc(collection(db,col),{...data,createdAt:serverTimestamp()});
   await setDoc(doc(db,"portfolio_settings","main"),{updatedAt:serverTimestamp()},{merge:true});
  });
- $("modalEyebrow").textContent=isStock?"RIWAYAT TRANSAKSI SAHAM":"RIWAYAT SIMPANAN";
+ $("modalEyebrow").textContent=isStock?"RIWAYAT TRANSAKSI SAHAM":"RIWAYAT TRANSAKSI PASAR UANG";
  const updatePreview=()=>{const kind=$("transactionKind")?.value,amount=number($("modalForm").elements.amount?.value),p=number($("modalForm").elements.feePercent?.value),fee=Math.round(amount*p/100);if($("feePreview"))$("feePreview").textContent=`Fee: ${rupiah(fee)} · ${kind==="buy"?"Kas keluar":"Kas masuk"}: ${rupiah(kind==="buy"?amount+fee:kind==="sell"?amount-fee:amount)}`};
  $("modalForm").elements.amount?.addEventListener("input",updatePreview);$("modalForm").elements.feePercent?.addEventListener("input",updatePreview);
  $("transactionKind")?.addEventListener("change",()=>{updatePreview();const wrap=$("realizedProfitWrap");if(wrap)wrap.style.display=$("transactionKind").value==="sell"?"block":"none";});
@@ -116,7 +116,7 @@ async function removeTransaction(isStock,id){
  if(!confirm("Hapus riwayat ini? Perhitungan dashboard akan ikut berubah."))return;
  const rows=(isStock?stock:savings).filter(t=>t.id!==id);
  if(isStock&&stockCashBalance(rows)<0)throw Error("Penghapusan ini akan membuat saldo kas negatif.");
- if(!isStock&&savingsBalance(rows)<0)throw Error("Penghapusan ini akan membuat saldo simpanan negatif.");
+ if(!isStock&&savingsBalance(rows)<0)throw Error("Penghapusan ini akan membuat saldo pasar uang negatif.");
  await deleteDoc(doc(db,isStock?"stock_transactions":"savings_transactions",id));await setDoc(doc(db,"portfolio_settings","main"),{updatedAt:serverTimestamp()},{merge:true});
 }
 $("adminBtn").onclick=openLogin;$("logoutBtn").onclick=()=>signOut(auth);$("manualBtn").onclick=openSettings;
