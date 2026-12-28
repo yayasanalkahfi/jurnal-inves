@@ -38,16 +38,54 @@ async function logoutAdmin(){
  finally{switchingBackToViewer=false}
 }
 function stopSubscriptions(){unsubscribeSettings?.();unsubStock?.();unsubSavings?.();unsubscribeSettings=unsubStock=unsubSavings=null}
-function updateRole(){
-  document.body.classList.toggle("is-admin",isAdmin);
-  $("adminBtn").classList.toggle("hidden",isAdmin);
-  $("logoutBtn").classList.toggle("hidden",!isAdmin);
 
-  const email=auth.currentUser?.email||"";
-  const allowed=email===ADMIN_EMAIL||email===ACCESS_EMAIL;
+let passkeyStatusRequest = 0;
 
-  $("registerPasskeyBtn")?.classList.toggle("hidden",!allowed);
+async function refreshPasskeyButton() {
+  const btn = $("registerPasskeyBtn");
+  if (!btn) return;
+
+  const email = auth.currentUser?.email || "";
+
+  const role = email === ADMIN_EMAIL
+    ? "admin"
+    : email === ACCESS_EMAIL
+      ? "access"
+      : null;
+
+  const requestId = ++passkeyStatusRequest;
+
+  btn.classList.add("hidden");
+
+  if (!role) return;
+
+  try {
+    const { hasPasskey } = await getPasskeyModule();
+    const registered = await hasPasskey(auth, role);
+
+    if (requestId !== passkeyStatusRequest) return;
+    if (auth.currentUser?.email !== email) return;
+
+    btn.classList.toggle("hidden", registered);
+
+  } catch (error) {
+    console.error("Pemeriksaan Passkey:", error);
+
+    if (requestId === passkeyStatusRequest) {
+      btn.classList.remove("hidden");
+    }
+  }
 }
+
+function updateRole() {
+  document.body.classList.toggle("is-admin", isAdmin);
+
+  $("adminBtn").classList.toggle("hidden", isAdmin);
+  $("logoutBtn").classList.toggle("hidden", !isAdmin);
+
+  void refreshPasskeyButton();
+}
+
 function setSensitive(el,value){if(!el)return;el.dataset.actual=String(value);el.classList.add("sensitive-number");el.textContent=numbersHidden?"••••••":String(value)}
 function applyNumberVisibility(){
  document.body.classList.toggle("numbers-hidden",numbersHidden);
@@ -193,7 +231,9 @@ $("registerPasskeyBtn")?.addEventListener("click",async()=>{
 
   try{
     const { registerPasskey } = await getPasskeyModule();
-const result=await registerPasskey(auth,role);
+const { registerPasskey } = await getPasskeyModule();
+const result = await registerPasskey(auth, role);
+await refreshPasskeyButton();
     alert(result.message||"Passkey berhasil didaftarkan.");
   }catch(e){
     alert(e.message||"Pendaftaran Passkey gagal.");
