@@ -77,14 +77,206 @@ async function refreshPasskeyButton() {
   }
 }
 
+function getCurrentPasskeyRole() {
+  const email = auth.currentUser?.email || "";
+
+  if (email === ADMIN_EMAIL) return "admin";
+  if (email === ACCESS_EMAIL) return "access";
+
+  return null;
+}
+
+function escapePasskeyText(value) {
+  return String(value ?? "").replace(/[&<>"']/g, char => ({
+    "&": "&amp;",
+    "<": "&lt;",
+    ">": "&gt;",
+    '"': "&quot;",
+    "'": "&#39;"
+  })[char]);
+}
+
+function passkeyDate(value) {
+  if (!value) return "Belum tersedia";
+
+  let date;
+
+  if (typeof value === "object" && value._seconds) {
+    date = new Date(value._seconds * 1000);
+  } else if (typeof value === "number") {
+    date = new Date(value);
+  } else {
+    date = new Date(value);
+  }
+
+  if (Number.isNaN(date.getTime())) return "Belum tersedia";
+
+  return new Intl.DateTimeFormat("id-ID", {
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit"
+  }).format(date);
+}
+
+async function openPasskeyManager() {
+  const role = getCurrentPasskeyRole();
+
+  if (!role) {
+    alert("Akun tidak memiliki izin.");
+    return;
+  }
+
+  const fields = `
+    <p class="form-help">
+      Daftar Passkey yang terhubung dengan akun
+      ${role === "admin" ? "Admin" : "Dashboard"}.
+      Mencabut satu Passkey tidak akan menghapus Passkey lainnya.
+    </p>
+    <div id="passkeyDeviceList">
+      <p class="form-help">Memuat daftar perangkat…</p>
+    </div>
+  `;
+
+  openModal("Kelola Perangkat", fields, async () => {});
+
+  $("modalEyebrow").textContent = "KEAMANAN AKUN";
+
+  $("modalForm").onsubmit = e => e.preventDefault();
+
+  const listElement = $("passkeyDeviceList");
+
+  try {
+    const {
+      listPasskeys,
+      revokePasskey,
+      getCurrentDeviceId
+    } = await getPasskeyModule();
+
+    const credentials = await listPasskeys(auth, role);
+    const currentDeviceId = getCurrentDeviceId();
+
+    if (auth.currentUser?.email !== (
+      role === "admin" ? ADMIN_EMAIL : ACCESS_EMAIL
+    )) return;
+
+    if (!credentials.length) {
+      listElement.innerHTML = `
+        <div class="empty">
+          Belum ada Passkey yang terdaftar.
+        </div>
+      `;
+      return;
+    }
+
+    listElement.innerHTML = credentials.map((item, index) => {
+      const isCurrent = item.deviceId &&
+        item.deviceId === currentDeviceId;
+
+      const name = escapePasskeyText(
+        item.deviceName || "Perangkat lama / tidak diketahui"
+      );
+
+      const created = passkeyDate(item.createdAt);
+      const used = passkeyDate(item.lastUsedAt);
+      const credentialId = escapePasskeyText(item.id);
+
+      return `
+        <div class="passkey-device-item"
+             style="border:1px solid var(--border,#ddd);
+                    border-radius:12px;
+                    padding:14px;
+                    margin:10px 0;">
+
+          <div style="display:flex;
+                      justify-content:space-between;
+                      align-items:center;
+                      gap:8px;
+                      flex-wrap:wrap;">
+
+            <strong>${name}</strong>
+
+            ${isCurrent
+              ? `<span class="pill">Perangkat ini</span>`
+              : ""}
+          </div>
+
+          <p class="form-help" style="margin:8px 0 4px">
+            Terdaftar: ${escapePasskeyText(created)}
+          </p>
+
+          <p class="form-help" style="margin:4px 0 12px">
+            Terakhir digunakan: ${escapePasskeyText(used)}
+          </p>
+
+          <button
+            type="button"
+            class="mini passkey-revoke-btn"
+            data-credential-id="${credentialId}">
+            Cabut Passkey
+          </button>
+        </div>
+      `;
+    }).join("");
+
+    listElement.querySelectorAll(".passkey-revoke-btn")
+      .forEach(button => {
+        button.addEventListener("click", async () => {
+          const credentialId = button.dataset.credentialId;
+
+          if (!confirm(
+            "Cabut Passkey perangkat ini? Perangkat tersebut tidak dapat lagi masuk menggunakan Passkey ini."
+          )) return;
+
+          button.disabled = true;
+          button.textContent = "Memproses…";
+
+          try {
+            await revokePasskey(auth, role, credentialId);
+
+            alert("Passkey berhasil dicabut.");
+
+            await openPasskeyManager();
+            await refreshPasskeyButton();
+
+          } catch (error) {
+            alert(error.message || "Gagal mencabut Passkey.");
+            console.error(error);
+
+            button.disabled = false;
+            button.textContent = "Cabut Passkey";
+          }
+        });
+      });
+
+  } catch (error) {
+    console.error("Pengelolaan Passkey:", error);
+
+    listElement.innerHTML = `
+      <p class="form-help">
+        Gagal memuat daftar Passkey:
+        ${escapePasskeyText(error.message)}
+      </p>
+    `;
+  }
+}
+
+
 function updateRole() {
   document.body.classList.toggle("is-admin", isAdmin);
 
   $("adminBtn").classList.toggle("hidden", isAdmin);
   $("logoutBtn").classList.toggle("hidden", !isAdmin);
 
+  const manageBtn = $("managePasskeysBtn");
+  if (manageBtn) {
+    manageBtn.classList.toggle("hidden", !getCurrentPasskeyRole());
+  }
+
   void refreshPasskeyButton();
 }
+
 
 function setSensitive(el,value){if(!el)return;el.dataset.actual=String(value);el.classList.add("sensitive-number");el.textContent=numbersHidden?"••••••":String(value)}
 function applyNumberVisibility(){
@@ -241,6 +433,11 @@ $("registerPasskeyBtn")?.addEventListener("click",async()=>{
     btn.disabled=false;
   }
 });
+
+$("managePasskeysBtn")?.addEventListener("click", () => {
+  openPasskeyManager();
+});
+
 $("closeModal").onclick=$("cancelModal").onclick=()=>$("modal").classList.add("hidden");$("modal").addEventListener("click",e=>{if(e.target===$("modal"))$("modal").classList.add("hidden")});
 document.querySelectorAll(".tab").forEach(b=>b.onclick=()=>{document.querySelectorAll(".tab").forEach(x=>x.classList.toggle("active",x===b));$("stocksPanel").classList.toggle("hidden",b.dataset.tab!=="stocks");$("savingsPanel").classList.toggle("hidden",b.dataset.tab!=="savings")});
 $("speakTotalAssets")?.addEventListener("click",()=>{if(!("speechSynthesis" in window))return;const raw=$("totalAssets").dataset.actual||$("totalAssets").textContent;if(numbersHidden)return;const msg=new SpeechSynthesisUtterance("Total aset keseluruhan "+raw);msg.lang="id-ID";speechSynthesis.cancel();speechSynthesis.speak(msg)});
