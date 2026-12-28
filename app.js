@@ -378,7 +378,33 @@ async function removeTransaction(isStock,id){if(!confirm("Hapus riwayat ini? Per
 $("adminBtn").onclick=openLogin;$("logoutBtn").onclick=logoutAdmin;$("manualBtn").onclick=openSettings;$("addStockBtn").onclick=()=>openTransaction(true);$("addSavingsBtn").onclick=()=>openTransaction(false);
 $("toggleNumbers").onclick=()=>{numbersHidden=!numbersHidden;applyNumberVisibility()};
 applyNumberVisibility();
-$("accessForm").addEventListener("submit",async e=>{e.preventDefault();$("accessError").textContent="";try{const pin=$("accessPin").value;await signInWithEmailAndPassword(auth,ACCESS_EMAIL,pin);accessPinForSession=pin;accessGrantedThisLaunch=true;await handleAuthenticatedUser(auth.currentUser);showGate(false)}catch(err){$("accessError").textContent="PIN akses salah atau akun akses belum tersedia.";console.error(err)}});
+$("accessForm").addEventListener("submit", async e => {
+  e.preventDefault();
+
+  $("accessError").textContent = "";
+
+  try {
+    const pin = $("accessPin").value;
+
+    const credential = await signInWithEmailAndPassword(
+      auth,
+      ACCESS_EMAIL,
+      pin
+    );
+
+    accessPinForSession = pin;
+    accessGrantedThisLaunch = true;
+
+    await handleAuthenticatedUser(credential.user);
+    showGate(false);
+
+  } catch (err) {
+    console.error("LOGIN ERROR:", err);
+
+    $("accessError").textContent =
+      `${err.code || "Error"}: ${err.message || "Login gagal"}`;
+  }
+});
 $("accessPasskeyBtn")?.addEventListener("click",async()=>{
   const btn=$("accessPasskeyBtn");
 
