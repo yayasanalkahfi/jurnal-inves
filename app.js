@@ -21,46 +21,26 @@ function stockCashBalance(rows=stock,opening=number(settings.stockOpeningCash)){
 function savingsBalance(rows=savings){
  return number(settings.savingsOpeningPrincipal)+number(settings.savingsRealized)+rows.reduce((a,t)=>{const k=savingsKind(t);return a+(k==="principal_add"||k==="interest_add"?number(t.amount):k==="withdrawal"?-number(t.amount):0)},0);
 }
+function realizedTotal(){
+ return number(settings.stockRealized)+stock.reduce((sum,t)=>sum+(t.kind==="sell"?number(t.realizedProfit):0),0);
+}
 function render(){
  const cash=stockCashBalance();
  const capital=number(settings.stockOpeningCapital)+stock.reduce((a,t)=>a+(t.kind==="buy"?number(t.amount):t.kind==="sell"?-number(t.amount):0),0);
  const investment=capital+number(settings.stockFloating);
  const netInvestment=cash+investment;
- const realized=number(settings.stockRealized),floating=number(settings.stockFloating);
+ const realized=realizedTotal(),floating=number(settings.stockFloating);
  const savingsValue=savingsBalance();
  const savingsInterest=number(settings.savingsRealized)+savings.reduce((a,t)=>a+(savingsKind(t)==="interest_add"?number(t.amount):0),0);
+ const realizedPct=(capital+cash)!==0?realized/(capital+cash)*100:0;
+ const floatingPct=capital!==0?floating/capital*100:0;
  $("totalAssets").textContent=rupiah(netInvestment+savingsValue);
  $("stockCash").textContent=rupiah(cash);$("stockValue").textContent=rupiah(investment);$("stockNet").textContent=rupiah(netInvestment);$("stockCapital").textContent=rupiah(capital);
- 
-
-// Menampilkan keuntungan dan kerugian saham.
-// Variabel realized dan floating sudah dideklarasikan di atas.
-const realizedPct = capital + cash
-  ? realized / (capital + cash) * 100
-  : 0;
-
-const floatingPct = capital
-  ? floating / capital * 100
-  : 0;
-
-function profitColor(value) {
-  if (value > 0) return "profit-positive";
-  if (value < 0) return "profit-negative";
-  return "profit-neutral";
-}
-
-$("stockRealized").textContent = rupiah(realized);
-$("stockRealized").className = profitColor(realized);
-
-$("stockFloating").textContent = rupiah(floating);
-$("stockFloating").className = profitColor(floating);
-
-$("stockRealizedPct").textContent = pct(realizedPct);
-$("stockRealizedPct").className = profitColor(realizedPct);
-
-$("stockFloatingPct").textContent = pct(floatingPct);
-$("stockFloatingPct").className = profitColor(floatingPct);
-
+ function profitColor(value){return value>0?"profit-positive":value<0?"profit-negative":"profit-neutral";}
+ $("stockRealized").textContent=rupiah(realized);$("stockRealized").className=profitColor(realized);
+ $("stockFloating").textContent=rupiah(floating);$("stockFloating").className=profitColor(floating);
+ $("stockRealizedPct").textContent=pct(realizedPct);$("stockRealizedPct").className=profitColor(realizedPct);
+ $("stockFloatingPct").textContent=pct(floatingPct);$("stockFloatingPct").className=profitColor(floatingPct);
  $("savingsValue").textContent=rupiah(savingsValue);$("savingsProfit").textContent=rupiah(savingsInterest);
  renderRows("stockRows",stock,true);renderRows("savingsRows",savings,false);
 }
@@ -94,7 +74,7 @@ function openSettings(){
  const fields=`<h3 class="form-section-title">A. Nilai awal</h3><p class="form-help">Diisi sekali saat mulai menggunakan jurnal. Ubah hanya jika nilai awal memang perlu dikoreksi.</p>`+
  input("stockOpeningCash","Saldo awal kas saham (Rp)","number",settings.stockOpeningCash)+input("stockOpeningCapital","Modal saham awal (Rp)","number",settings.stockOpeningCapital)+input("savingsOpeningPrincipal","Saldo simpanan awal (Rp)","number",settings.savingsOpeningPrincipal)+input("savingsRealized","Riwayat bunga awal (Rp)","number",settings.savingsRealized)+
  `<hr class="form-divider"><h3 class="form-section-title">B. Pembaruan bulanan</h3><p class="form-help">Untung/rugi saat ini akan ditambahkan ke akumulasi realisasi. Setelah disimpan, kolom ini kembali nol.</p>`+
- `<div class="field"><label>Untung/rugi realisasi saham — akumulasi saat ini</label><input value="${settings.stockRealized}" disabled><span class="hint">Dihitung otomatis dari pembaruan bulanan sebelumnya.</span></div>`+
+ `<div class="field"><label>Untung/rugi realisasi saham — akumulasi saat ini</label><input value="${realizedTotal()}" disabled><span class="hint">Dihitung otomatis dari pembaruan bulanan sebelumnya.</span></div>`+
  input("stockRealizedCurrent","Untung/rugi saat ini (Rp, boleh negatif)","number",0,false,'step="1"')+input("stockFloating","Untung/rugi mengambang saat ini (Rp, boleh negatif)","number",settings.stockFloating,false,'step="1"');
  openModal("Pengaturan nilai manual",fields,async f=>{
   const openingCash=number(f.get("stockOpeningCash")),openingCapital=number(f.get("stockOpeningCapital")),openingSavings=number(f.get("savingsOpeningPrincipal")),openingInterest=number(f.get("savingsRealized"));
@@ -109,12 +89,13 @@ function openTransaction(isStock,id=null){
  const options=isStock?[["deposit","Penambahan saldo investasi"],["withdrawal","Penarikan saldo"],["buy","Pembelian saham"],["sell","Penjualan saham"]]:[["principal_add","Penambahan pokok"],["interest_add","Keuntungan realisasi"],["withdrawal","Penarikan saldo"]];
  const select=`<div class="field"><label>Jenis transaksi</label><select name="kind" id="transactionKind">${options.map(([v,l])=>`<option value="${v}" ${oldKind===v?"selected":""}>${l}</option>`).join("")}</select></div>`;
  const feePercent=number(old?.feePercent),fields=select+input("date","Tanggal","date",old?.date||new Date().toISOString().slice(0,10))+input("amount",isStock?"Nilai transaksi sebelum fee (Rp)":"Nominal (Rp)","number",old?.amount??"",true,'min="1" step="1"')+
- (isStock?input("feePercent","Fee (%)","number",feePercent,false,'min="0" max="100" step="0.01"')+`<p class="hint" id="feePreview">Fee: ${rupiah(feeOf(old||{}))} · Nilai kas: ${rupiah(old?(old.kind==="buy"?old.amount+feeOf(old):old.kind==="sell"?old.amount-feeOf(old):old.amount):0)}</p>`:"")+input("source","Sumber transaksi","text",old?.source||"",false)+area("note","Catatan",old?.note||"");
+ (isStock?input("feePercent","Fee (%)","number",feePercent,false,'min="0" max="100" step="0.01"')+`<p class="hint" id="feePreview">Fee: ${rupiah(feeOf(old||{}))} · Nilai kas: ${rupiah(old?(old.kind==="buy"?old.amount+feeOf(old):old.kind==="sell"?old.amount-feeOf(old):old.amount):0)}</p><div id="realizedProfitWrap" style="display:${oldKind==="sell"?"block":"none"}">${input("realizedProfit","Untung/rugi realisasi dari penjualan (Rp, boleh negatif)","number",old?.realizedProfit??0,false,'step="1"')}<p class="hint">Nilai ini otomatis ditambahkan ke akumulasi untung/rugi realisasi.</p></div>`:"")+input("source","Sumber transaksi","text",old?.source||"",false)+area("note","Catatan",old?.note||"");
  openModal(old?"Edit riwayat":"Tambah riwayat",fields,async f=>{
   const kind=f.get("kind"),amount=number(f.get("amount"));if(amount<=0)throw Error("Nominal harus lebih besar dari nol.");
   const feePercent=isStock&&["buy","sell"].includes(kind)?number(f.get("feePercent")):0;if(feePercent<0||feePercent>100)throw Error("Fee harus antara 0% sampai 100%.");
   const feeAmount=Math.round(amount*feePercent/100);
-  const data={kind,date:f.get("date"),amount,feePercent,feeAmount,source:(f.get("source")||"").trim(),note:(f.get("note")||"").trim(),updatedAt:serverTimestamp()};
+  const realizedProfit=isStock&&kind==="sell"?number(f.get("realizedProfit")):0;
+  const data={kind,date:f.get("date"),amount,feePercent,feeAmount,realizedProfit,source:(f.get("source")||"").trim(),note:(f.get("note")||"").trim(),updatedAt:serverTimestamp()};
   const rows=arr.filter(t=>t.id!==id).concat({...data,id:"__new__"});
   if(isStock){if(stockCashBalance(rows)<0)throw Error("Saldo kas tidak mencukupi untuk transaksi ini.")}
   else if(savingsBalance(rows)<0)throw Error("Penarikan melebihi saldo simpanan yang tersedia.");
@@ -124,7 +105,8 @@ function openTransaction(isStock,id=null){
  });
  $("modalEyebrow").textContent=isStock?"RIWAYAT TRANSAKSI SAHAM":"RIWAYAT SIMPANAN";
  const updatePreview=()=>{const kind=$("transactionKind")?.value,amount=number($("modalForm").elements.amount?.value),p=number($("modalForm").elements.feePercent?.value),fee=Math.round(amount*p/100);if($("feePreview"))$("feePreview").textContent=`Fee: ${rupiah(fee)} · ${kind==="buy"?"Kas keluar":"Kas masuk"}: ${rupiah(kind==="buy"?amount+fee:kind==="sell"?amount-fee:amount)}`};
- $("modalForm").elements.amount?.addEventListener("input",updatePreview);$("modalForm").elements.feePercent?.addEventListener("input",updatePreview);$("transactionKind")?.addEventListener("change",updatePreview);
+ $("modalForm").elements.amount?.addEventListener("input",updatePreview);$("modalForm").elements.feePercent?.addEventListener("input",updatePreview);
+ $("transactionKind")?.addEventListener("change",()=>{updatePreview();const wrap=$("realizedProfitWrap");if(wrap)wrap.style.display=$("transactionKind").value==="sell"?"block":"none";});
 }
 async function removeTransaction(isStock,id){
  if(!confirm("Hapus riwayat ini? Perhitungan dashboard akan ikut berubah."))return;
