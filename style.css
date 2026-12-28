@@ -44,3 +44,12 @@
  .welcome{align-items:flex-start;flex-direction:row}
  .updated{text-align:right;margin-left:auto}
 }
+
+/* Baris pembaruan: label dan tanggal di kiri, tombol mata di kanan */
+.updated{display:flex;align-items:center;justify-content:space-between;gap:14px;text-align:left;min-width:210px}
+.updated-info{display:flex;flex-direction:column;align-items:flex-start;gap:4px}
+.updated-info strong{margin-top:0}
+.updated .eye-btn{margin-left:auto}
+@media(max-width:720px){.updated{text-align:left;margin-left:auto;min-width:210px}}
+/* Sembunyikan nilai finansial tanpa mengubah tanggal pembaruan */
+.numbers-hidden .sensitive-number{user-select:none}
