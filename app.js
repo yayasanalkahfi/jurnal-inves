@@ -41,6 +41,9 @@ function stopSubscriptions(){unsubscribeSettings?.();unsubStock?.();unsubSavings
 
 let passkeyStatusRequest = 0;
 
+
+let passkeyStatusRequest = 0;
+
 async function refreshPasskeyButton() {
   const btn = $("registerPasskeyBtn");
   if (!btn) return;
@@ -55,6 +58,7 @@ async function refreshPasskeyButton() {
 
   const requestId = ++passkeyStatusRequest;
 
+  // Sembunyikan dahulu selama pemeriksaan berlangsung.
   btn.classList.add("hidden");
 
   if (!role) return;
@@ -66,14 +70,17 @@ async function refreshPasskeyButton() {
     if (requestId !== passkeyStatusRequest) return;
     if (auth.currentUser?.email !== email) return;
 
+    // Tampilkan hanya jika backend memastikan perangkat belum terdaftar.
     btn.classList.toggle("hidden", registered);
 
   } catch (error) {
-    console.error("Pemeriksaan Passkey:", error);
+    // Jika pemeriksaan gagal, jangan tampilkan tombol pendaftaran.
+    btn.classList.add("hidden");
 
-    if (requestId === passkeyStatusRequest) {
-      btn.classList.remove("hidden");
-    }
+    console.error(
+      "Gagal memeriksa status Passkey perangkat:",
+      error
+    );
   }
 }
 
