@@ -2,13 +2,15 @@
 import { initializeApp, cert, getApps } from "firebase-admin/app";
 import { getAuth } from "firebase-admin/auth";
 import { getFirestore } from "firebase-admin/firestore";
+
 import {
   generateRegistrationOptions,
   verifyRegistrationResponse,
   generateAuthenticationOptions,
   verifyAuthenticationResponse
 } from "@simplewebauthn/server";
-import { randomUUID, createHash } from "node:crypto";
+
+import { randomUUID } from "node:crypto";
 
 const RP_ID = "jurnal-inves.vercel.app";
 const ORIGIN = "https://jurnal-inves.vercel.app";
@@ -19,10 +21,11 @@ function initializeFirebaseAdmin() {
   if (getApps().length) return getApps()[0];
 
   const raw = process.env.FIREBASE_SERVICE_ACCOUNT_JSON;
-  if (!raw) throw new Error("FIREBASE_SERVICE_ACCOUNT_JSON belum diatur.");
+  if (!raw) throw new Error("Service Account belum diatur.");
 
   const serviceAccount = JSON.parse(raw);
-  serviceAccount.private_key = serviceAccount.private_key?.replace(/\\n/g, "\n");
+  serviceAccount.private_key =
+    serviceAccount.private_key?.replace(/\\n/g, "\n");
 
   return initializeApp({
     credential: cert(serviceAccount),
@@ -57,10 +60,22 @@ async function requireRole(req, role) {
   const expectedEmail = emailForRole(role);
 
   if (!expectedEmail || decoded.email !== expectedEmail) {
-    throw new Error("Akun tidak memiliki izin untuk tindakan ini.");
+    throw new Error("Akun tidak memiliki izin.");
   }
 
   return decoded;
+}
+
+async function getCredentials(uid, role) {
+  const snap = await db.collection("webauthn_credentials")
+    .where("uid", "==", uid)
+    .where("role", "==", role)
+    .get();
+
+  return snap.docs.map(d => ({
+    id: d.id,
+    ...d.data()
+  }));
 }
 
 async function saveChallenge(data) {
@@ -80,49 +95,59 @@ async function consumeChallenge(id, purpose, role) {
 
   const ref = db.collection("webauthn_challenges").doc(id);
 
-  return db.runTransaction(async tx => {
+  const saved = await db.runTransaction(async tx => {
     const snap = await tx.get(ref);
 
-    if (!snap.exists) throw new Error("Challenge sudah digunakan atau tidak tersedia.");
-
-    const data = snap.data();
-
-    if (
-      data.purpose !== purpose ||
-      data.role !== role ||
-      Date.now() > data.expiresAt
-    ) {
-      tx.delete(ref);
-      throw new Error("Challenge kedaluwarsa atau tidak valid.");
-    }
+    if (!snap.exists) return null;
 
     tx.delete(ref);
-    return data;
+    return snap.data();
+  });
+
+  if (!saved) throw new Error("Challenge tidak valid atau sudah digunakan.");
+  if (Date.now() > saved.expiresAt) throw new Error("Challenge kedaluwarsa.");
+  if (saved.purpose !== purpose || saved.role !== role) {
+    throw new Error("Challenge tidak cocok.");
+  }
+
+  return saved;
+}
+
+// Memeriksa apakah akun sudah memiliki Passkey.
+async function handlePasskeyStatus(req, res, body) {
+  const role = body.role;
+  const user = await requireRole(req, role);
+  const credentials = await getCredentials(user.uid, role);
+
+  return send(res, 200, {
+    registered: credentials.length > 0
   });
 }
 
+// Membuat opsi pendaftaran.
 async function handleRegisterOptions(req, res, body) {
   const role = body.role;
   const user = await requireRole(req, role);
 
-  const existing = await db.collection("webauthn_credentials")
-    .where("uid", "==", user.uid)
-    .get();
+  const existing = await getCredentials(user.uid, role);
+
+  if (existing.length) {
+    return send(res, 409, {
+      error: "Passkey akun ini sudah terdaftar."
+    });
+  }
 
   const options = await generateRegistrationOptions({
     rpName: RP_NAME,
     rpID: RP_ID,
-    userID: Buffer.from(user.uid),
     userName: user.email,
-    userDisplayName: role === "admin" ? "Pengelola Jurnal" : "Pengguna Jurnal",
+    userID: new TextEncoder().encode(user.uid),
     attestationType: "none",
-    excludeCredentials: existing.docs.map(d => ({
-      id: d.id,
-      transports: d.data().transports || []
-    })),
+    supportedAlgorithmIDs: [-7, -257],
     authenticatorSelection: {
       residentKey: "preferred",
-      userVerification: "required"
+      userVerification: "required",
+      authenticatorAttachment: "platform"
     }
   });
 
@@ -136,6 +161,7 @@ async function handleRegisterOptions(req, res, body) {
   return send(res, 200, { options, challengeId });
 }
 
+// Memverifikasi dan menyimpan Passkey.
 async function handleRegisterVerify(req, res, body) {
   const role = body.role;
   const user = await requireRole(req, role);
@@ -165,7 +191,14 @@ async function handleRegisterVerify(req, res, body) {
   const info = verification.registrationInfo;
   const credential = info.credential;
 
-  await db.collection("webauthn_credentials").doc(credential.id).set({
+  const ref = db.collection("webauthn_credentials").doc(credential.id);
+  const existing = await ref.get();
+
+  if (existing.exists) {
+    throw new Error("Passkey ini sudah pernah didaftarkan.");
+  }
+
+  await ref.set({
     uid: user.uid,
     email: user.email,
     role,
@@ -183,6 +216,7 @@ async function handleRegisterVerify(req, res, body) {
   });
 }
 
+// Membuat opsi login Passkey.
 async function handleAuthOptions(req, res, body) {
   const role = body.role;
   const email = emailForRole(role);
@@ -193,13 +227,7 @@ async function handleAuthOptions(req, res, body) {
 
   if (user.disabled) throw new Error("Akun dinonaktifkan.");
 
-  const credentials = await db.collection("webauthn_credentials")
-    .where("uid", "==", user.uid)
-    .get();
-
-  const passkeys = credentials.docs
-    .filter(d => d.data().role === role)
-    .map(d => ({ id: d.id, ...d.data() }));
+  const passkeys = await getCredentials(user.uid, role);
 
   if (!passkeys.length) {
     throw new Error("Passkey belum didaftarkan untuk akun ini.");
@@ -224,6 +252,7 @@ async function handleAuthOptions(req, res, body) {
   return send(res, 200, { options, challengeId });
 }
 
+// Memverifikasi login Passkey.
 async function handleAuthVerify(req, res, body) {
   const role = body.role;
 
@@ -244,7 +273,7 @@ async function handleAuthVerify(req, res, body) {
   const passkey = snap.data();
 
   if (passkey.uid !== saved.uid || passkey.role !== role) {
-    throw new Error("Passkey tidak cocok dengan akun yang diminta.");
+    throw new Error("Passkey tidak cocok dengan akun.");
   }
 
   const verification = await verifyAuthenticationResponse({
@@ -255,7 +284,9 @@ async function handleAuthVerify(req, res, body) {
     requireUserVerification: true,
     credential: {
       id: credentialId,
-      publicKey: new Uint8Array(Buffer.from(passkey.publicKey, "base64")),
+      publicKey: new Uint8Array(
+        Buffer.from(passkey.publicKey, "base64")
+      ),
       counter: passkey.counter,
       transports: passkey.transports || []
     }
@@ -278,16 +309,23 @@ async function handleAuthVerify(req, res, body) {
 
   const customToken = await adminAuth.createCustomToken(account.uid);
 
-  return send(res, 200, { verified: true, customToken });
+  return send(res, 200, {
+    verified: true,
+    customToken
+  });
 }
 
 export default async function handler(req, res) {
   if (req.method !== "POST") {
-    return send(res, 405, { error: "Method tidak diizinkan." });
+    return send(res, 405, {
+      error: "Method tidak diizinkan."
+    });
   }
 
   if (req.headers.origin !== ORIGIN) {
-    return send(res, 403, { error: "Origin tidak diizinkan." });
+    return send(res, 403, {
+      error: "Origin tidak diizinkan."
+    });
   }
 
   try {
@@ -296,6 +334,9 @@ export default async function handler(req, res) {
       : req.body || {};
 
     switch (body.action) {
+      case "passkey-status":
+        return await handlePasskeyStatus(req, res, body);
+
       case "register-options":
         return await handleRegisterOptions(req, res, body);
 
@@ -309,12 +350,15 @@ export default async function handler(req, res) {
         return await handleAuthVerify(req, res, body);
 
       default:
-        return send(res, 400, { error: "Tindakan tidak dikenal." });
+        return send(res, 400, {
+          error: "Tindakan tidak dikenal."
+        });
     }
   } catch (error) {
     console.error("Passkey API:", error);
+
     return send(res, 400, {
-      error: error.message || "Terjadi kesalahan pada server."
+      error: error.message || "Terjadi kesalahan server."
     });
   }
 }
