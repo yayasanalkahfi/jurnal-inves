@@ -1,4 +1,4 @@
-const CACHE_NAME="jurnal-investasi-v20261229-6";
+const CACHE_NAME="jurnal-investasi-v20261229-8";
 self.addEventListener("install",e=>{self.skipWaiting();e.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(k=>k.startsWith("jurnal-investasi-")&&k!==CACHE_NAME).map(k=>caches.delete(k)))))});
 self.addEventListener("activate",e=>e.waitUntil(self.clients.claim()));
 self.addEventListener("fetch",e=>{
