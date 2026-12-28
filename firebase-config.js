@@ -7,5 +7,6 @@ export const firebaseConfig = {
   messagingSenderId: "582742063034",
   appId: "1:582742063034:web:323ca378aa7ff769718f83"
 };
+
 export const ADMIN_EMAIL = "jurnal@inves.id";
 export const ACCESS_EMAIL = "aksesjurnal@inves.id";
