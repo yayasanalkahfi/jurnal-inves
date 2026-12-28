@@ -86,3 +86,20 @@ export async function loginWithPasskey(auth, role) {
 
   return credential.user;
 }
+export async function hasPasskey(auth, role) {
+  const user = auth.currentUser;
+
+  if (!user) {
+    throw new Error("Silakan masuk terlebih dahulu.");
+  }
+
+  const idToken = await user.getIdToken();
+
+  const result = await api(
+    "passkey-status",
+    { role },
+    idToken
+  );
+
+  return result.registered === true;
+}
