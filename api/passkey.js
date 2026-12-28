@@ -66,6 +66,22 @@ async function requireRole(req, role) {
   return decoded;
 }
 
+function validateDeviceId(value) {
+  if (
+    typeof value !== "string" ||
+    !/^[a-zA-Z0-9_-]{16,100}$/.test(value)
+  ) {
+    throw new Error("Identitas perangkat tidak valid.");
+  }
+
+  return value;
+}
+
+function deviceName(value) {
+  if (typeof value !== "string") return "Perangkat tidak dikenal";
+  return value.trim().slice(0, 60) || "Perangkat tidak dikenal";
+}
+
 async function getCredentials(uid, role) {
   const snap = await db.collection("webauthn_credentials")
     .where("uid", "==", uid)
@@ -97,15 +113,20 @@ async function consumeChallenge(id, purpose, role) {
 
   const saved = await db.runTransaction(async tx => {
     const snap = await tx.get(ref);
-
     if (!snap.exists) return null;
 
     tx.delete(ref);
     return snap.data();
   });
 
-  if (!saved) throw new Error("Challenge tidak valid atau sudah digunakan.");
-  if (Date.now() > saved.expiresAt) throw new Error("Challenge kedaluwarsa.");
+  if (!saved) {
+    throw new Error("Challenge tidak valid atau sudah digunakan.");
+  }
+
+  if (Date.now() > saved.expiresAt) {
+    throw new Error("Challenge kedaluwarsa.");
+  }
+
   if (saved.purpose !== purpose || saved.role !== role) {
     throw new Error("Challenge tidak cocok.");
   }
@@ -113,27 +134,89 @@ async function consumeChallenge(id, purpose, role) {
   return saved;
 }
 
-// Memeriksa apakah akun sudah memiliki Passkey.
+// Status pendaftaran untuk perangkat yang sedang digunakan.
 async function handlePasskeyStatus(req, res, body) {
   const role = body.role;
   const user = await requireRole(req, role);
+  const id = validateDeviceId(body.deviceId);
+
   const credentials = await getCredentials(user.uid, role);
 
   return send(res, 200, {
-    registered: credentials.length > 0
+    registered: credentials.some(p => p.deviceId === id),
+    total: credentials.length
   });
 }
 
-// Membuat opsi pendaftaran.
+// Daftar semua Passkey milik akun dan role yang sedang aktif.
+async function handlePasskeyList(req, res, body) {
+  const role = body.role;
+  const user = await requireRole(req, role);
+
+  const credentials = await getCredentials(user.uid, role);
+
+  return send(res, 200, {
+    credentials: credentials.map(p => ({
+      id: p.id,
+      deviceId: p.deviceId || "",
+      deviceName: p.deviceName || "Perangkat tidak dikenal",
+      deviceType: p.deviceType || "unknown",
+      backedUp: !!p.backedUp,
+      createdAt: p.createdAt || null,
+      lastUsedAt: p.lastUsedAt || null
+    }))
+  });
+}
+
+// Mencabut satu Passkey tertentu.
+async function handlePasskeyRevoke(req, res, body) {
+  const role = body.role;
+  const user = await requireRole(req, role);
+
+  const credentialId = body.credentialId;
+
+  if (
+    typeof credentialId !== "string" ||
+    !credentialId ||
+    credentialId.length > 1024
+  ) {
+    throw new Error("Identitas Passkey tidak valid.");
+  }
+
+  const ref = db.collection("webauthn_credentials").doc(credentialId);
+  const snap = await ref.get();
+
+  if (!snap.exists) {
+    throw new Error("Passkey tidak ditemukan.");
+  }
+
+  const passkey = snap.data();
+
+  if (passkey.uid !== user.uid || passkey.role !== role) {
+    throw new Error("Tidak memiliki izin mencabut Passkey ini.");
+  }
+
+  await ref.delete();
+
+  return send(res, 200, {
+    revoked: true,
+    message: "Passkey berhasil dicabut."
+  });
+}
+
+// Membuat opsi pendaftaran. Banyak perangkat diperbolehkan.
 async function handleRegisterOptions(req, res, body) {
   const role = body.role;
   const user = await requireRole(req, role);
 
+  const id = validateDeviceId(body.deviceId);
+  const name = deviceName(body.deviceName);
+
   const existing = await getCredentials(user.uid, role);
 
-  if (existing.length) {
+  if (existing.some(p => p.deviceId === id)) {
     return send(res, 409, {
-      error: "Passkey akun ini sudah terdaftar."
+      error: "Perangkat ini sudah memiliki Passkey."
     });
   }
 
@@ -144,6 +227,10 @@ async function handleRegisterOptions(req, res, body) {
     userID: new TextEncoder().encode(user.uid),
     attestationType: "none",
     supportedAlgorithmIDs: [-7, -257],
+    excludeCredentials: existing.map(p => ({
+      id: p.id,
+      transports: p.transports || []
+    })),
     authenticatorSelection: {
       residentKey: "preferred",
       userVerification: "required",
@@ -155,16 +242,19 @@ async function handleRegisterOptions(req, res, body) {
     challenge: options.challenge,
     purpose: "register",
     role,
-    uid: user.uid
+    uid: user.uid,
+    deviceId: id,
+    deviceName: name
   });
 
   return send(res, 200, { options, challengeId });
 }
 
-// Memverifikasi dan menyimpan Passkey.
+// Memverifikasi dan menyimpan Passkey baru.
 async function handleRegisterVerify(req, res, body) {
   const role = body.role;
   const user = await requireRole(req, role);
+  const id = validateDeviceId(body.deviceId);
 
   const saved = await consumeChallenge(
     body.challengeId,
@@ -172,7 +262,7 @@ async function handleRegisterVerify(req, res, body) {
     role
   );
 
-  if (saved.uid !== user.uid) {
+  if (saved.uid !== user.uid || saved.deviceId !== id) {
     throw new Error("Identitas pendaftaran tidak cocok.");
   }
 
@@ -202,12 +292,15 @@ async function handleRegisterVerify(req, res, body) {
     uid: user.uid,
     email: user.email,
     role,
+    deviceId: id,
+    deviceName: saved.deviceName,
     publicKey: Buffer.from(credential.publicKey).toString("base64"),
     counter: credential.counter,
     transports: credential.transports || [],
     deviceType: info.credentialDeviceType,
     backedUp: info.credentialBackedUp,
-    createdAt: Date.now()
+    createdAt: Date.now(),
+    lastUsedAt: null
   });
 
   return send(res, 200, {
@@ -263,7 +356,9 @@ async function handleAuthVerify(req, res, body) {
   );
 
   const credentialId = body.response?.id;
-  if (!credentialId) throw new Error("Credential tidak ditemukan.");
+  if (!credentialId) {
+    throw new Error("Credential tidak ditemukan.");
+  }
 
   const ref = db.collection("webauthn_credentials").doc(credentialId);
   const snap = await ref.get();
@@ -336,6 +431,12 @@ export default async function handler(req, res) {
     switch (body.action) {
       case "passkey-status":
         return await handlePasskeyStatus(req, res, body);
+
+      case "passkey-list":
+        return await handlePasskeyList(req, res, body);
+
+      case "passkey-revoke":
+        return await handlePasskeyRevoke(req, res, body);
 
       case "register-options":
         return await handleRegisterOptions(req, res, body);
