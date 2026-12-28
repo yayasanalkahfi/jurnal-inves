@@ -28,9 +28,42 @@ function render(){
  const savingsProfit=number(settings.savingsRealized)+savings.reduce((a,t)=>a+(t.kind==="interest_add"?number(t.amount):0),0);
  $("totalAssets").textContent=rupiah(stockValue+stockCash+savingsValue);
  $("stockValue").textContent=rupiah(stockValue);$("stockCapital").textContent=rupiah(stockCapital);$("stockCash").textContent=rupiah(stockCash);
- $("stockRealized").textContent=rupiah(settings.stockRealized);$("stockFloating").textContent=rupiah(settings.stockFloating);
- $("stockRealizedPct").textContent=pct(stockCapital+stockCash?number(settings.stockRealized)/(stockCapital+stockCash)*100:0);
- $("stockFloatingPct").textContent=pct(stockCapital?number(settings.stockFloating)/stockCapital*100:0);
+ 
+// Menampilkan keuntungan dan kerugian saham
+const realized = number(settings.stockRealized);
+const floating = number(settings.stockFloating);
+
+const realizedPct = stockCapital + stockCash
+  ? realized / (stockCapital + stockCash) * 100
+  : 0;
+
+const floatingPct = stockCapital
+  ? floating / stockCapital * 100
+  : 0;
+
+// Fungsi penentu warna
+function profitColor(value) {
+  if (value > 0) return "profit-positive";
+  if (value < 0) return "profit-negative";
+  return "profit-neutral";
+}
+
+// Nilai keuntungan realisasi
+$("stockRealized").textContent = rupiah(realized);
+$("stockRealized").className = profitColor(realized);
+
+// Nilai keuntungan mengambang
+$("stockFloating").textContent = rupiah(floating);
+$("stockFloating").className = profitColor(floating);
+
+// Persentase keuntungan realisasi
+$("stockRealizedPct").textContent = pct(realizedPct);
+$("stockRealizedPct").className = profitColor(realizedPct);
+
+// Persentase keuntungan mengambang
+$("stockFloatingPct").textContent = pct(floatingPct);
+$("stockFloatingPct").className = profitColor(floatingPct);
+
  $("savingsValue").textContent=rupiah(savingsValue);$("savingsProfit").textContent=rupiah(savingsProfit);
  renderRows("stockRows",stock,true);renderRows("savingsRows",savings,false);
 }
