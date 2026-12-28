@@ -61,3 +61,8 @@
 .updated-info{min-width:0}
 .updated strong{display:block}
 .eye-btn{flex:0 0 auto}
+/* Memberi jarak antara waktu pembaruan dan kartu total aset */
+#lastUpdated {
+  display: block;
+  margin-bottom: 28px;
+}
