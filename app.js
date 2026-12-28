@@ -8,10 +8,14 @@ import {
 } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
 import { getFirestore, doc, getDoc, setDoc, collection, addDoc, updateDoc, deleteDoc, serverTimestamp, onSnapshot, query, orderBy } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
 import { firebaseConfig, ADMIN_EMAIL, ACCESS_EMAIL } from "./firebase-config.js";
-import {
-  registerPasskey,
-  loginWithPasskey
-} from "./passkey-client.js";
+let passkeyModulePromise;
+
+function getPasskeyModule() {
+  if (!passkeyModulePromise) {
+    passkeyModulePromise = import("./passkey-client.js");
+  }
+  return passkeyModulePromise;
+}
 const app=initializeApp(firebaseConfig),auth=getAuth(app),db=getFirestore(app),$=id=>document.getElementById(id);
 const rupiah=n=>new Intl.NumberFormat("id-ID",{style:"currency",currency:"IDR",minimumFractionDigits:2,maximumFractionDigits:2}).format(Number(n)||0);
 const number=n=>Number(n)||0;
@@ -116,7 +120,8 @@ function openLogin(){
     btn.textContent="Memverifikasi Passkey…";
 
     try{
-      const user=await loginWithPasskey(auth,"admin");
+      const { loginWithPasskey } = await getPasskeyModule();
+const user=await loginWithPasskey(auth,"admin");
       await handleAuthenticatedUser(user);
       $("modal").classList.add("hidden");
     }catch(e){
@@ -154,7 +159,8 @@ $("accessPasskeyBtn")?.addEventListener("click",async()=>{
   accessGrantedThisLaunch=true;
 
   try{
-    const user=await loginWithPasskey(auth,"access");
+    const { loginWithPasskey } = await getPasskeyModule();
+const user=await loginWithPasskey(auth,"access");
     accessPinForSession="";
     await handleAuthenticatedUser(user);
     showGate(false);
@@ -185,7 +191,8 @@ $("registerPasskeyBtn")?.addEventListener("click",async()=>{
   btn.disabled=true;
 
   try{
-    const result=await registerPasskey(auth,role);
+    const { registerPasskey } = await getPasskeyModule();
+const result=await registerPasskey(auth,role);
     alert(result.message||"Passkey berhasil didaftarkan.");
   }catch(e){
     alert(e.message||"Pendaftaran Passkey gagal.");
