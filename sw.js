@@ -1,4 +1,4 @@
-const CACHE_NAME = 'jurnal-investasi-pwa-v1';
+const CACHE_NAME = 'jurnal-investasi-pwa-v2';
 const APP_SHELL = [
   '/',
   '/index.html',
