@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#101827"><title>Jurnal Investasi</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="topbar">
+  <a class="brand" href="#"><span class="brandmark">JI</span><span>Jurnal Investasi<small>PORTOFOLIO DASHBOARD</small></span></a>
+  <div class="top-actions"><span id="syncStatus" class="status">Menghubungkan…</span><button id="adminBtn" class="btn btn-quiet">Masuk Admin</button><button id="manualBtn" class="btn btn-quiet admin-only">Edit nilai manual</button><button id="logoutBtn" class="btn btn-quiet hidden">Keluar</button></div>
+</header>
+<main class="shell">
+  <section class="welcome"><div><p class="eyebrow">RINGKASAN PORTOFOLIO</p><h1>Pantau aset investasimu.</h1><p class="muted">Satu tempat untuk saham dan simpanan berbunga.</p></div><div class="updated">Terakhir diperbarui<strong id="lastUpdated">Belum tersedia</strong></div></section>
+  <section class="total-card"><div><span class="muted light">TOTAL ASET KESELURUHAN</span><div id="totalAssets" class="hero-number">Rp0</div><span class="muted light">Nilai investasi saham + kas saham + nilai simpanan</span></div><div class="total-icon">◈</div></section>
+  <nav class="tabs"><button class="tab active" data-tab="stocks">Saham</button><button class="tab" data-tab="savings">Simpanan Berbunga</button></nav>
+  <section id="stocksPanel" class="panel">
+    <div class="section-heading"><div><p class="eyebrow">PORTOFOLIO 01</p><h2>Saham</h2></div><span class="tag">Ringkasan saham</span></div>
+    <div class="metric-grid">
+      <article class="metric metric-feature"><span>Total Nilai Investasi Saham</span><strong id="stockValue">Rp0</strong><small>Modal diinvestasikan + untung/rugi mengambang</small></article>
+      <article class="metric"><span>Total Modal Diinvestasikan</span><strong id="stockCapital">Rp0</strong><small>Dihitung dari transaksi pembelian dan penjualan</small></article>
+      <article class="metric"><span>Total Kas Investasi</span><strong id="stockCash">Rp0</strong><small>Saldo awal + riwayat kas</small></article>
+      <article class="metric"><span>Untung/Rugi Realisasi</span><strong id="stockRealized">Rp0</strong><small>Input manual</small></article>
+      <article class="metric"><span>Untung/Rugi Mengambang</span><strong id="stockFloating">Rp0</strong><small>Input manual</small></article>
+      <article class="metric"><span>Persentase Realisasi</span><strong id="stockRealizedPct">0,00%</strong><small>Realisasi ÷ (modal + kas) × 100%</small></article>
+      <article class="metric"><span>Persentase Mengambang</span><strong id="stockFloatingPct">0,00%</strong><small>Floating ÷ modal × 100%</small></article>
+    </div>
+    <div class="toolbar"><div><h3>Riwayat kas saham</h3><p class="muted">Setoran, penarikan, pembelian, dan penjualan saham.</p></div><button class="btn btn-primary admin-only" id="addStockBtn">＋ Tambah riwayat</button></div>
+    <div class="table-wrap"><table><thead><tr><th>Tanggal</th><th>Jenis</th><th>Sumber</th><th>Nominal kas</th><th>Modal dilepas</th><th>Catatan</th><th class="admin-only">Aksi</th></tr></thead><tbody id="stockRows"><tr><td colspan="7" class="empty">Belum ada riwayat.</td></tr></tbody></table></div>
+  </section>
+  <section id="savingsPanel" class="panel hidden">
+    <div class="section-heading"><div><p class="eyebrow">PORTOFOLIO 02</p><h2>Simpanan Berbunga</h2></div><span class="tag">Ringkasan simpanan</span></div>
+    <div class="metric-grid savings-grid">
+      <article class="metric metric-feature"><span>Total Nilai Simpanan</span><strong id="savingsValue">Rp0</strong><small>Total pokok + keuntungan realisasi</small></article>
+      <article class="metric"><span>Total Pokok Simpanan</span><strong id="savingsPrincipal">Rp0</strong><small>Dihitung dari riwayat pokok</small></article>
+      <article class="metric"><span>Keuntungan Realisasi</span><strong id="savingsProfit">Rp0</strong><small>Input manual, diasumsikan tidak negatif</small></article>
+    </div>
+    <div class="toolbar"><div><h3>Riwayat pokok simpanan</h3><p class="muted">Penambahan dan pengurangan dana pokok.</p></div><button class="btn btn-primary admin-only" id="addSavingsBtn">＋ Tambah riwayat</button></div>
+    <div class="table-wrap"><table><thead><tr><th>Tanggal</th><th>Jenis</th><th>Sumber</th><th>Nominal</th><th>Catatan</th><th class="admin-only">Aksi</th></tr></thead><tbody id="savingsRows"><tr><td colspan="6" class="empty">Belum ada riwayat.</td></tr></tbody></table></div>
+  </section>
+  <footer>Jurnal Investasi <span>•</span> Data tersimpan di Firebase Firestore</footer>
+</main>
+<div id="modal" class="modal hidden"><div class="dialog"><div class="dialog-head"><div><p class="eyebrow" id="modalEyebrow">ADMIN</p><h2 id="modalTitle">Masuk Admin</h2></div><button id="closeModal" class="icon-btn" aria-label="Tutup">×</button></div><form id="modalForm"><div id="modalFields"></div><p id="formError" class="error"></p><div class="dialog-actions"><button type="button" id="cancelModal" class="btn btn-quiet">Batal</button><button class="btn btn-primary" type="submit" id="submitModal">Simpan</button></div></form></div></div>
+<script type="module" src="app.js"></script>
+</body></html>
