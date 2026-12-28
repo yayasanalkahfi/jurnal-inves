@@ -17,47 +17,21 @@ function render(){
  const stockCash=number(settings.stockOpeningCash)+stock.reduce((a,t)=>a+(t.kind==="deposit"?t.amount:t.kind==="withdrawal"?-t.amount:t.kind==="buy"?-t.amount:t.kind==="sell"?t.amount:0),0);
  const stockCapital=number(settings.stockOpeningCapital)+stock.reduce((a,t)=>a+(t.kind==="buy"?t.amount:t.kind==="sell"?-number(t.costBasis):0),0);
  const stockValue=stockCapital+number(settings.stockFloating);
- const savingsPrincipal=number(settings.savingsOpeningPrincipal)+savings.reduce((a,t)=>a+(t.kind==="add"?t.amount:-t.amount),0);
- const savingsValue=savingsPrincipal+number(settings.savingsRealized);
+ // Saldo awal lama tetap dipakai agar data versi sebelumnya tidak hilang.
+ // savingsRealized menjadi saldo riwayat bunga awal, lalu ditambah transaksi interest_add.
+ const savingsOpeningBalance=number(settings.savingsOpeningPrincipal)+number(settings.savingsRealized);
+ const savingsBalanceRaw=savingsOpeningBalance+savings.reduce((a,t)=>a+(
+  ["principal_add","interest_add","add"].includes(t.kind)?number(t.amount):
+  ["withdrawal","remove"].includes(t.kind)?-number(t.amount):0
+ ),0);
+ const savingsValue=Math.max(0,savingsBalanceRaw);
+ const savingsProfit=number(settings.savingsRealized)+savings.reduce((a,t)=>a+(t.kind==="interest_add"?number(t.amount):0),0);
  $("totalAssets").textContent=rupiah(stockValue+stockCash+savingsValue);
  $("stockValue").textContent=rupiah(stockValue);$("stockCapital").textContent=rupiah(stockCapital);$("stockCash").textContent=rupiah(stockCash);
-
-// Menampilkan keuntungan dan kerugian saham
-const realized = number(settings.stockRealized);
-const floating = number(settings.stockFloating);
-
-const realizedPct = stockCapital + stockCash
-  ? realized / (stockCapital + stockCash) * 100
-  : 0;
-
-const floatingPct = stockCapital
-  ? floating / stockCapital * 100
-  : 0;
-
-// Fungsi penentu warna
-function profitColor(value) {
-  if (value > 0) return "profit-positive";
-  if (value < 0) return "profit-negative";
-  return "profit-neutral";
-}
-
-// Nilai keuntungan realisasi
-$("stockRealized").textContent = rupiah(realized);
-$("stockRealized").className = profitColor(realized);
-
-// Nilai keuntungan mengambang
-$("stockFloating").textContent = rupiah(floating);
-$("stockFloating").className = profitColor(floating);
-
-// Persentase keuntungan realisasi
-$("stockRealizedPct").textContent = pct(realizedPct);
-$("stockRealizedPct").className = profitColor(realizedPct);
-
-// Persentase keuntungan mengambang
-$("stockFloatingPct").textContent = pct(floatingPct);
-$("stockFloatingPct").className = profitColor(floatingPct);
-
- $("savingsValue").textContent=rupiah(savingsValue);$("savingsPrincipal").textContent=rupiah(savingsPrincipal);$("savingsProfit").textContent=rupiah(settings.savingsRealized);
+ $("stockRealized").textContent=rupiah(settings.stockRealized);$("stockFloating").textContent=rupiah(settings.stockFloating);
+ $("stockRealizedPct").textContent=pct(stockCapital+stockCash?number(settings.stockRealized)/(stockCapital+stockCash)*100:0);
+ $("stockFloatingPct").textContent=pct(stockCapital?number(settings.stockFloating)/stockCapital*100:0);
+ $("savingsValue").textContent=rupiah(savingsValue);$("savingsProfit").textContent=rupiah(savingsProfit);
  renderRows("stockRows",stock,true);renderRows("savingsRows",savings,false);
 }
 function renderRows(id,rows,isStock){
@@ -65,7 +39,7 @@ function renderRows(id,rows,isStock){
  if(!rows.length){body.innerHTML=`<tr><td colspan="${isStock?7:6}" class="empty">Belum ada riwayat.</td></tr>`;return}
  [...rows].sort((a,b)=>(b.date||"").localeCompare(a.date||"")).forEach(t=>{
   const tr=document.createElement("tr"),out=["withdrawal","buy"].includes(t.kind)||t.kind==="remove";
-  const label={deposit:"Setoran kas",withdrawal:"Penarikan kas",buy:"Pembelian saham",sell:"Penjualan saham",add:"Penambahan pokok",remove:"Pengurangan pokok"}[t.kind]||t.kind;
+  const label=(!isStock&&t.kind==="withdrawal")?"Penarikan saldo":({deposit:"Setoran kas",withdrawal:"Penarikan kas",buy:"Pembelian saham",sell:"Penjualan saham",add:"Penambahan pokok",remove:"Penarikan saldo",principal_add:"Penambahan pokok",interest_add:"Keuntungan realisasi"}[t.kind]||t.kind);
   const amount=(t.kind==="withdrawal"||t.kind==="buy"||t.kind==="remove"?"−":"+")+rupiah(t.amount);
   tr.innerHTML=`<td>${dateText(t.date)}</td><td><span class="pill ${out?"out":""}">${label}</span></td><td></td><td>${amount}</td>${isStock?`<td>${t.kind==="sell"?rupiah(t.costBasis):"—"}</td>`:""}<td></td><td class="admin-only"><div class="row-actions"><button class="mini" data-edit="${t.id}">Edit</button><button class="mini" data-delete="${t.id}">Hapus</button></div></td>`;
   tr.children[2].textContent=t.source||"—";tr.children[isStock?5:4].textContent=t.note||"—";body.appendChild(tr);
@@ -84,23 +58,40 @@ function openModal(title,fields,onSubmit){$("modalTitle").textContent=title;$("m
 const input=(name,label,type="text",value="",required=true,extra="")=>`<div class="field"><label>${label}</label><input name="${name}" type="${type}" value="${String(value??"").replace(/"/g,"&quot;")}" ${required?"required":""} ${extra}></div>`;
 const area=(name,label,value="")=>`<div class="field"><label>${label}</label><textarea name="${name}">${value||""}</textarea></div>`;
 function openLogin(){openModal("Masuk Admin",input("pin","PIN admin","password","",true,'autocomplete="current-password"'),async f=>{await signInWithEmailAndPassword(auth,ADMIN_EMAIL,f.get("pin"));});$("modalEyebrow").textContent="AKSES PENGELOLA"}
-function openSettings(){openModal("Pengaturan nilai manual",input("stockOpeningCash","Saldo awal kas saham","number",settings.stockOpeningCash)+input("stockOpeningCapital","Modal saham awal (sebelum pencatatan)","number",settings.stockOpeningCapital)+input("stockRealized","Untung/rugi realisasi saham (boleh negatif)","number",settings.stockRealized)+input("stockFloating","Untung/rugi mengambang saham (boleh negatif)","number",settings.stockFloating)+input("savingsOpeningPrincipal","Saldo awal pokok simpanan","number",settings.savingsOpeningPrincipal)+input("savingsRealized","Keuntungan realisasi simpanan (minimal 0)","number",settings.savingsRealized),async f=>{const data={stockOpeningCash:number(f.get("stockOpeningCash")),stockOpeningCapital:number(f.get("stockOpeningCapital")),stockRealized:number(f.get("stockRealized")),stockFloating:number(f.get("stockFloating")),savingsOpeningPrincipal:number(f.get("savingsOpeningPrincipal")),savingsRealized:number(f.get("savingsRealized")),updatedAt:serverTimestamp()};if(data.savingsRealized<0)throw Error("Keuntungan simpanan tidak boleh negatif.");await setDoc(doc(db,"portfolio_settings","main"),data,{merge:true})});}
+function openSettings(){openModal("Pengaturan nilai manual",input("stockOpeningCash","Saldo awal kas saham","number",settings.stockOpeningCash)+input("stockOpeningCapital","Modal saham awal (sebelum pencatatan)","number",settings.stockOpeningCapital)+input("stockRealized","Untung/rugi realisasi saham (boleh negatif)","number",settings.stockRealized)+input("stockFloating","Untung/rugi mengambang saham (boleh negatif)","number",settings.stockFloating)+input("savingsOpeningPrincipal","Saldo simpanan awal (sebelum riwayat)","number",settings.savingsOpeningPrincipal)+input("savingsRealized","Riwayat bunga awal (sebelum riwayat)","number",settings.savingsRealized),async f=>{const data={stockOpeningCash:number(f.get("stockOpeningCash")),stockOpeningCapital:number(f.get("stockOpeningCapital")),stockRealized:number(f.get("stockRealized")),stockFloating:number(f.get("stockFloating")),savingsOpeningPrincipal:number(f.get("savingsOpeningPrincipal")),savingsRealized:number(f.get("savingsRealized")),updatedAt:serverTimestamp()};if(data.savingsOpeningPrincipal<0||data.savingsRealized<0)throw Error("Saldo awal dan riwayat bunga awal tidak boleh negatif.");await setDoc(doc(db,"portfolio_settings","main"),data,{merge:true})});}
 function openTransaction(isStock,id=null){
  const arr=isStock?stock:savings,old=id?arr.find(x=>x.id===id):null;editingId=id;
- const options=isStock?[["deposit","Setoran kas"],["withdrawal","Penarikan kas"],["buy","Pembelian saham"],["sell","Penjualan saham"]]:[["add","Penambahan pokok"],["remove","Pengurangan pokok"]];
- const select=`<div class="field"><label>Jenis transaksi</label><select name="kind">${options.map(([v,l])=>`<option value="${v}" ${old?.kind===v?"selected":""}>${l}</option>`).join("")}</select></div>`;
- const fields=select+input("date","Tanggal","date",old?.date||new Date().toISOString().slice(0,10))+input("amount","Nominal kas / pokok (Rp)","number",old?.amount??"",true,'min="1" step="1"')+(isStock?input("costBasis","Modal saham yang dilepas (khusus penjualan)","number",old?.costBasis??0,false,'min="0" step="1"'):"")+input("source","Sumber transaksi","text",old?.source||"")+area("note","Catatan",old?.note||"");
+ const legacySavingsKind=old?.kind==="add"?"principal_add":old?.kind==="remove"?"withdrawal":old?.kind;
+ const options=isStock?[["deposit","Setoran kas"],["withdrawal","Penarikan kas"],["buy","Pembelian saham"],["sell","Penjualan saham"]]:[["principal_add","Penambahan pokok"],["interest_add","Keuntungan realisasi"],["withdrawal","Penarikan saldo"]];
+ const select=`<div class="field"><label>Jenis transaksi</label><select name="kind">${options.map(([v,l])=>`<option value="${v}" ${(isStock?old?.kind:legacySavingsKind)===v?"selected":""}>${l}</option>`).join("")}</select></div>`;
+ const fields=select+input("date","Tanggal","date",old?.date||new Date().toISOString().slice(0,10))+input("amount",isStock?"Nominal kas (Rp)":"Nominal transaksi (Rp)","number",old?.amount??"",true,'min="1" step="1"')+(isStock?input("costBasis","Modal saham yang dilepas (khusus penjualan)","number",old?.costBasis??0,false,'min="0" step="1"'):"")+input("source","Sumber transaksi","text",old?.source||"")+area("note","Catatan",old?.note||"");
  openModal(old?"Edit riwayat":"Tambah riwayat",fields,async f=>{
   const kind=f.get("kind"),amount=number(f.get("amount"));if(amount<=0)throw Error("Nominal harus lebih besar dari nol.");
   const data={kind,date:f.get("date"),amount,source:f.get("source").trim(),note:f.get("note").trim(),updatedAt:serverTimestamp()};
+  if(!isStock){
+   const opening=number(settings.savingsOpeningPrincipal)+number(settings.savingsRealized);
+   const effect=t=>["principal_add","interest_add","add"].includes(t.kind)?number(t.amount):(["withdrawal","remove"].includes(t.kind)?-number(t.amount):0);
+   const balanceAfter=opening+savings.reduce((sum,t)=>sum+(old&&t.id===old.id?0:effect(t)),0)+effect(data);
+   if(balanceAfter<0)throw Error("Transaksi ini membuat saldo simpanan negatif. Kurangi nominal penarikan atau periksa riwayat transaksi.");
+  }
   if(isStock&&kind==="sell"){data.costBasis=number(f.get("costBasis"));if(data.costBasis<0)throw Error("Modal dilepas tidak boleh negatif.");}
   const col=collection(db,isStock?"stock_transactions":"savings_transactions");
   if(old)await updateDoc(doc(db,isStock?"stock_transactions":"savings_transactions",id),data);else await addDoc(col,{...data,createdAt:serverTimestamp()});
   await setDoc(doc(db,"portfolio_settings","main"),{updatedAt:serverTimestamp()},{merge:true});
  });
- $("modalEyebrow").textContent=isStock?"RIWAYAT KAS SAHAM":"RIWAYAT POKOK SIMPANAN";
+ $("modalEyebrow").textContent=isStock?"RIWAYAT KAS SAHAM":"RIWAYAT SALDO SIMPANAN";
 }
-async function removeTransaction(isStock,id){if(!confirm("Hapus riwayat ini? Perhitungan dashboard akan ikut berubah."))return;await deleteDoc(doc(db,isStock?"stock_transactions":"savings_transactions",id));await setDoc(doc(db,"portfolio_settings","main"),{updatedAt:serverTimestamp()},{merge:true})}
+async function removeTransaction(isStock,id){
+ if(!confirm("Hapus riwayat ini? Perhitungan dashboard akan ikut berubah."))return;
+ if(!isStock){
+  const opening=number(settings.savingsOpeningPrincipal)+number(settings.savingsRealized);
+  const effect=t=>["principal_add","interest_add","add"].includes(t.kind)?number(t.amount):(["withdrawal","remove"].includes(t.kind)?-number(t.amount):0);
+  const balanceAfter=opening+savings.filter(t=>t.id!==id).reduce((sum,t)=>sum+effect(t),0);
+  if(balanceAfter<0){alert("Riwayat ini tidak dapat dihapus karena akan membuat saldo simpanan negatif. Periksa transaksi penarikan terkait terlebih dahulu.");return;}
+ }
+ await deleteDoc(doc(db,isStock?"stock_transactions":"savings_transactions",id));
+ await setDoc(doc(db,"portfolio_settings","main"),{updatedAt:serverTimestamp()},{merge:true})
+}
 $("adminBtn").onclick=openLogin;$("logoutBtn").onclick=()=>signOut(auth);$("manualBtn").onclick=openSettings;
 $("addStockBtn").onclick=()=>openTransaction(true);$("addSavingsBtn").onclick=()=>openTransaction(false);
 $("closeModal").onclick=$("cancelModal").onclick=()=>$("modal").classList.add("hidden");
