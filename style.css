@@ -2,3 +2,15 @@
 /* Dua kartu ringkasan Simpanan Berbunga */
 .savings-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
 @media(max-width:720px){.savings-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.savings-grid .metric-feature{grid-column:auto}}
+/* Warna keuntungan dan kerugian */
+.profit-positive {
+  color: #16a34a !important;
+}
+
+.profit-negative {
+  color: #dc2626 !important;
+}
+
+.profit-neutral {
+  color: #64748b !important;
+}
