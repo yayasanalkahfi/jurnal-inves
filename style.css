@@ -14,3 +14,8 @@
 .profit-neutral {
   color: #64748b !important;
 }
+/* Memberi jarak antara waktu pembaruan dan kartu total aset */
+#lastUpdated {
+  display: block;
+  margin-bottom: 28px;
+}
