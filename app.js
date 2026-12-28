@@ -40,6 +40,7 @@ async function logoutAdmin(){
 function stopSubscriptions(){unsubscribeSettings?.();unsubStock?.();unsubSavings?.();unsubscribeSettings=unsubStock=unsubSavings=null}
 
 
+
 let passkeyStatusRequest = 0;
 
 async function refreshPasskeyButton() {
@@ -72,45 +73,6 @@ async function refreshPasskeyButton() {
   } catch (error) {
     btn.classList.add("hidden");
     console.error("Gagal memeriksa status Passkey:", error);
-  }
-}
-async function refreshPasskeyButton() {
-  const btn = $("registerPasskeyBtn");
-  if (!btn) return;
-
-  const email = auth.currentUser?.email || "";
-
-  const role = email === ADMIN_EMAIL
-    ? "admin"
-    : email === ACCESS_EMAIL
-      ? "access"
-      : null;
-
-  const requestId = ++passkeyStatusRequest;
-
-  // Sembunyikan dahulu selama pemeriksaan berlangsung.
-  btn.classList.add("hidden");
-
-  if (!role) return;
-
-  try {
-    const { hasPasskey } = await getPasskeyModule();
-    const registered = await hasPasskey(auth, role);
-
-    if (requestId !== passkeyStatusRequest) return;
-    if (auth.currentUser?.email !== email) return;
-
-    // Tampilkan hanya jika backend memastikan perangkat belum terdaftar.
-    btn.classList.toggle("hidden", registered);
-
-  } catch (error) {
-    // Jika pemeriksaan gagal, jangan tampilkan tombol pendaftaran.
-    btn.classList.add("hidden");
-
-    console.error(
-      "Gagal memeriksa status Passkey perangkat:",
-      error
-    );
   }
 }
 
