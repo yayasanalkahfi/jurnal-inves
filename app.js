@@ -231,9 +231,8 @@ $("registerPasskeyBtn")?.addEventListener("click",async()=>{
 
   try{
     const { registerPasskey } = await getPasskeyModule();
-const { registerPasskey } = await getPasskeyModule();
-const result = await registerPasskey(auth, role);
-await refreshPasskeyButton();
+    const result = await registerPasskey(auth, role);
+    await refreshPasskeyButton();
     alert(result.message||"Passkey berhasil didaftarkan.");
   }catch(e){
     alert(e.message||"Pendaftaran Passkey gagal.");
