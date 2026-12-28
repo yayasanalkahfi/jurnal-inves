@@ -2,12 +2,21 @@
 <html lang="id">
 <head>
   <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-  <meta name="theme-color" content="#101827"><title>Jurnal Investasi</title>
+  <meta name="theme-color" content="#101827">
+  <meta name="description" content="Jurnal portofolio saham dan simpanan berbunga Luvbrow ❤️ Luvlip.">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Jurnal Investasi">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png">
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+  <title>Jurnal Investasi</title>
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
 <header class="topbar">
-  <a class="brand" href="#"><span class="brandmark"><img src="logo-luvbrow-luvlip.png" alt="Logo Luvbrow dan Luvlip"></span><span>Jurnal Investasi<small>Luvbrow 🤍 Luvlip</small></span></a>
+  <a class="brand" href="#"><span class="brandmark"><img src="logo-luvbrow-luvlip.png" alt="Logo Luvbrow dan Luvlip"></span><span>Jurnal Investasi<small>PORTOFOLIO DASHBOARD</small></span></a>
   <div class="top-actions"><span id="syncStatus" class="status">Menghubungkan…</span><button id="adminBtn" class="btn btn-quiet">Masuk Admin</button><button id="manualBtn" class="btn btn-quiet admin-only">Edit nilai manual</button><button id="logoutBtn" class="btn btn-quiet hidden">Keluar</button></div>
 </header>
 <main class="shell">
@@ -42,4 +51,13 @@
 </main>
 <div id="modal" class="modal hidden"><div class="dialog"><div class="dialog-head"><div><p class="eyebrow" id="modalEyebrow">ADMIN</p><h2 id="modalTitle">Masuk Admin</h2></div><button id="closeModal" class="icon-btn" aria-label="Tutup">×</button></div><form id="modalForm"><div id="modalFields"></div><p id="formError" class="error"></p><div class="dialog-actions"><button type="button" id="cancelModal" class="btn btn-quiet">Batal</button><button class="btn btn-primary" type="submit" id="submitModal">Simpan</button></div></form></div></div>
 <script type="module" src="app.js"></script>
+<script>
+  if ('serviceWorker' in navigator) {
+    window.addEventListener('load', () => {
+      navigator.serviceWorker.register('/sw.js').catch(error => {
+        console.error('Service worker gagal didaftarkan:', error);
+      });
+    });
+  }
+</script>
 </body></html>
