@@ -5,7 +5,7 @@ import { firebaseConfig, ADMIN_EMAIL } from "./firebase-config.js";
 
 const app=initializeApp(firebaseConfig),auth=getAuth(app),db=getFirestore(app);
 const $=id=>document.getElementById(id);
-const rupiah=n=>new Intl.NumberFormat("id-ID",{style:"currency",currency:"IDR",maximumFractionDigits:0}).format(Number(n)||0);
+const rupiah=n=>new Intl.NumberFormat("id-ID",{style:"currency",currency:"IDR",minimumFractionDigits:2,maximumFractionDigits:2}).format(Number(n)||0);
 const number=n=>Number(n)||0;
 const pct=n=>`${(Number.isFinite(n)?n:0).toLocaleString("id-ID",{minimumFractionDigits:2,maximumFractionDigits:2})}%`;
 const dateText=v=>{if(!v)return "—";const d=v.toDate?v.toDate():new Date(v+"T00:00:00");return new Intl.DateTimeFormat("id-ID",{day:"2-digit",month:"short",year:"numeric"}).format(d)};
@@ -51,7 +51,7 @@ function renderRows(id,rows,isStock){
   const tr=document.createElement("tr"),k=isStock?t.kind:savingsKind(t);
   const labels={deposit:"Penambahan saldo investasi",withdrawal:"Penarikan saldo",buy:"Pembelian saham",sell:"Penjualan saham",principal_add:"Penambahan pokok",interest_add:"Keuntungan realisasi"};
   const out=["withdrawal","buy"].includes(k);
-  const fee=isStock&&["buy","sell"].includes(k)?rupiah(feeOf(t))+` (${number(t.feePercent).toLocaleString("id-ID")}%)`:"—";
+  const fee=isStock&&["buy","sell"].includes(k)?rupiah(feeOf(t))+` (${number(t.feePercent).toLocaleString("id-ID",{minimumFractionDigits:2,maximumFractionDigits:2})}%)`:"—";
   const nominal=(out?"−":"+")+rupiah(t.amount);
   tr.innerHTML=`<td>${dateText(t.date)}</td><td><span class="pill ${out?"out":""}">${labels[k]||k}</span></td><td></td><td>${nominal}</td>${isStock?`<td>${fee}</td>`:""}<td></td><td class="admin-only"><div class="row-actions"><button class="mini" data-edit="${t.id}">Edit</button><button class="mini" data-delete="${t.id}">Hapus</button></div></td>`;
   tr.children[2].textContent=t.source||"—";tr.children[isStock?5:4].textContent=t.note||"—";body.appendChild(tr);
@@ -67,7 +67,11 @@ function subscribeData(){
  unsubSavings=onSnapshot(query(collection(db,"savings_transactions"),orderBy("date","desc")),s=>{savings=s.docs.map(d=>({id:d.id,...d.data()}));render()});
 }
 function openModal(title,fields,onSubmit){$("modalTitle").textContent=title;$("modalFields").innerHTML=fields;$("formError").textContent="";$("modal").classList.remove("hidden");$("modalForm").onsubmit=async e=>{e.preventDefault();$("formError").textContent="";try{await onSubmit(new FormData($("modalForm")));$("modal").classList.add("hidden")}catch(err){$("formError").textContent=err.message||"Terjadi kesalahan."}}}
-const input=(name,label,type="text",value="",required=true,extra="")=>`<div class="field"><label>${label}</label><input name="${name}" type="${type}" value="${String(value??"").replace(/"/g,"&quot;")}" ${required?"required":""} ${extra}></div>`;
+const input=(name,label,type="text",value="",required=true,extra="")=>{
+ const shown=type==="number"&&value!==""&&value!==null&&value!==undefined?Number(value).toFixed(2):String(value??"");
+ const defaultStep=type==="number"&&!/\bstep=/.test(extra)?'step="0.01"':"";
+ return `<div class="field"><label>${label}</label><input name="${name}" type="${type}" value="${String(shown).replace(/"/g,"&quot;")}" ${required?"required":""} ${defaultStep} ${extra}></div>`;
+};
 const area=(name,label,value="")=>`<div class="field"><label>${label}</label><textarea name="${name}">${String(value||"").replace(/</g,"&lt;")}</textarea></div>`;
 function openLogin(){openModal("Masuk Admin",input("pin","PIN admin","password","",true,'autocomplete="current-password"'),async f=>{await signInWithEmailAndPassword(auth,ADMIN_EMAIL,f.get("pin"))});$("modalEyebrow").textContent="AKSES PENGELOLA"}
 function openSettings(){
@@ -75,7 +79,7 @@ function openSettings(){
  input("stockOpeningCash","Saldo awal kas saham (Rp)","number",settings.stockOpeningCash)+input("stockOpeningCapital","Modal saham awal (Rp)","number",settings.stockOpeningCapital)+input("savingsOpeningPrincipal","Saldo simpanan awal (Rp)","number",settings.savingsOpeningPrincipal)+input("savingsRealized","Riwayat bunga awal (Rp)","number",settings.savingsRealized)+
  `<hr class="form-divider"><h3 class="form-section-title">B. Pembaruan bulanan</h3><p class="form-help">Untung/rugi saat ini akan ditambahkan ke akumulasi realisasi. Setelah disimpan, kolom ini kembali nol.</p>`+
  `<div class="field"><label>Untung/rugi realisasi saham — akumulasi saat ini</label><input value="${realizedTotal()}" disabled><span class="hint">Dihitung otomatis dari pembaruan bulanan sebelumnya.</span></div>`+
- input("stockRealizedCurrent","Untung/rugi saat ini (Rp, boleh negatif)","number",0,false,'step="1"')+input("stockFloating","Untung/rugi mengambang saat ini (Rp, boleh negatif)","number",settings.stockFloating,false,'step="1"');
+ input("stockRealizedCurrent","Untung/rugi saat ini (Rp, boleh negatif)","number",0,false,'step="0.01"')+input("stockFloating","Untung/rugi mengambang saat ini (Rp, boleh negatif)","number",settings.stockFloating,false,'step="0.01"');
  openModal("Pengaturan nilai manual",fields,async f=>{
   const openingCash=number(f.get("stockOpeningCash")),openingCapital=number(f.get("stockOpeningCapital")),openingSavings=number(f.get("savingsOpeningPrincipal")),openingInterest=number(f.get("savingsRealized"));
   if([openingCash,openingCapital,openingSavings,openingInterest].some(v=>v<0))throw Error("Nilai awal tidak boleh negatif.");
@@ -88,8 +92,8 @@ function openTransaction(isStock,id=null){
  const oldKind=old?(isStock?old.kind:savingsKind(old)):"";
  const options=isStock?[["deposit","Penambahan saldo investasi"],["withdrawal","Penarikan saldo"],["buy","Pembelian saham"],["sell","Penjualan saham"]]:[["principal_add","Penambahan pokok"],["interest_add","Keuntungan realisasi"],["withdrawal","Penarikan saldo"]];
  const select=`<div class="field"><label>Jenis transaksi</label><select name="kind" id="transactionKind">${options.map(([v,l])=>`<option value="${v}" ${oldKind===v?"selected":""}>${l}</option>`).join("")}</select></div>`;
- const feePercent=number(old?.feePercent),fields=select+input("date","Tanggal","date",old?.date||new Date().toISOString().slice(0,10))+input("amount",isStock?"Nilai transaksi sebelum fee (Rp)":"Nominal (Rp)","number",old?.amount??"",true,'min="1" step="1"')+
- (isStock?input("feePercent","Fee (%)","number",feePercent,false,'min="0" max="100" step="0.01"')+`<p class="hint" id="feePreview">Fee: ${rupiah(feeOf(old||{}))} · Nilai kas: ${rupiah(old?(old.kind==="buy"?old.amount+feeOf(old):old.kind==="sell"?old.amount-feeOf(old):old.amount):0)}</p><div id="realizedProfitWrap" style="display:${oldKind==="sell"?"block":"none"}">${input("realizedProfit","Untung/rugi realisasi dari penjualan (Rp, boleh negatif)","number",old?.realizedProfit??0,false,'step="1"')}<p class="hint">Nilai ini otomatis ditambahkan ke akumulasi untung/rugi realisasi.</p></div>`:"")+input("source","Sumber transaksi","text",old?.source||"",false)+area("note","Catatan",old?.note||"");
+ const feePercent=number(old?.feePercent),fields=select+input("date","Tanggal","date",old?.date||new Date().toISOString().slice(0,10))+input("amount",isStock?"Nilai transaksi sebelum fee (Rp)":"Nominal (Rp)","number",old?.amount??"",true,'min="1" step="0.01"')+
+ (isStock?input("feePercent","Fee (%)","number",feePercent,false,'min="0" max="100" step="0.01"')+`<p class="hint" id="feePreview">Fee: ${rupiah(feeOf(old||{}))} · Nilai kas: ${rupiah(old?(old.kind==="buy"?old.amount+feeOf(old):old.kind==="sell"?old.amount-feeOf(old):old.amount):0)}</p><div id="realizedProfitWrap" style="display:${oldKind==="sell"?"block":"none"}">${input("realizedProfit","Untung/rugi realisasi dari penjualan (Rp, boleh negatif)","number",old?.realizedProfit??0,false,'step="0.01"')}<p class="hint">Nilai ini otomatis ditambahkan ke akumulasi untung/rugi realisasi.</p></div>`:"")+input("source","Sumber transaksi","text",old?.source||"",false)+area("note","Catatan",old?.note||"");
  openModal(old?"Edit riwayat":"Tambah riwayat",fields,async f=>{
   const kind=f.get("kind"),amount=number(f.get("amount"));if(amount<=0)throw Error("Nominal harus lebih besar dari nol.");
   const feePercent=isStock&&["buy","sell"].includes(kind)?number(f.get("feePercent")):0;if(feePercent<0||feePercent>100)throw Error("Fee harus antara 0% sampai 100%.");
