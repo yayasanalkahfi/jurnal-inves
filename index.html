@@ -11,7 +11,7 @@
   <div class="top-actions"><span id="syncStatus" class="status">Menghubungkan…</span><button id="adminBtn" class="btn btn-quiet">Masuk Admin</button><button id="manualBtn" class="btn btn-quiet admin-only">Edit nilai manual</button><button id="logoutBtn" class="btn btn-quiet hidden">Keluar</button></div>
 </header>
 <main class="shell">
-  <section class="welcome"><div><p class="eyebrow">RINGKASAN PORTOFOLIO</p><h1>Pantau aset investasimu.</h1><p class="muted">Satu tempat untuk saham dan simpanan berbunga.</p></div><div class="updated">Terakhir diperbarui<strong id="lastUpdated">Belum tersedia</strong></div></section>
+  <div class="updated">Terakhir diperbarui<strong id="lastUpdated">Belum tersedia</strong></div></section>
   <section class="total-card"><div><span class="muted light">TOTAL ASET KESELURUHAN</span><div id="totalAssets" class="hero-number">Rp0</div><span class="muted light">Nilai investasi saham + kas saham + nilai simpanan</span></div><div class="total-icon">◈</div></section>
   <nav class="tabs"><button class="tab active" data-tab="stocks">Saham</button><button class="tab" data-tab="savings">Simpanan Berbunga</button></nav>
   <section id="stocksPanel" class="panel">
@@ -37,7 +37,7 @@
     <div class="toolbar"><div><h3>Riwayat saldo simpanan</h3><p class="muted">Penambahan pokok, keuntungan realisasi, dan penarikan saldo.</p></div><button class="btn btn-primary admin-only" id="addSavingsBtn">＋ Tambah riwayat</button></div>
     <div class="table-wrap"><table><thead><tr><th>Tanggal</th><th>Jenis</th><th>Sumber</th><th>Nominal</th><th>Catatan</th><th class="admin-only">Aksi</th></tr></thead><tbody id="savingsRows"><tr><td colspan="6" class="empty">Belum ada riwayat.</td></tr></tbody></table></div>
   </section>
-  <footer>Jurnal Investasi <span>•</span> Data tersimpan di Firebase Firestore</footer>
+  <footer>Jurnal Investasi <span>•</span> 2026</footer>
 </main>
 <div id="modal" class="modal hidden"><div class="dialog"><div class="dialog-head"><div><p class="eyebrow" id="modalEyebrow">ADMIN</p><h2 id="modalTitle">Masuk Admin</h2></div><button id="closeModal" class="icon-btn" aria-label="Tutup">×</button></div><form id="modalForm"><div id="modalFields"></div><p id="formError" class="error"></p><div class="dialog-actions"><button type="button" id="cancelModal" class="btn btn-quiet">Batal</button><button class="btn btn-primary" type="submit" id="submitModal">Simpan</button></div></form></div></div>
 <script type="module" src="app.js"></script>
