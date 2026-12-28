@@ -1,6 +1,6 @@
 // Konfigurasi Firebase Jurnal Investasi
 export const firebaseConfig = {
-  apiKey: "AIzaSyCi7pJDjlmFC_IfMFpKJckbWQ6YpE6z_Dg",
+  apiKey: "AIzaSyCi7pJDjlmFC_IfMFpJCKaWQ6YpE6z_Dg",
   authDomain: "jurnal-inves.firebaseapp.com",
   projectId: "jurnal-inves",
   storageBucket: "jurnal-inves.firebasestorage.app",
