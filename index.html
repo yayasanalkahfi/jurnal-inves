@@ -17,24 +17,25 @@
   <section id="stocksPanel" class="panel">
     <div class="section-heading"><div><p class="eyebrow">PORTOFOLIO 01</p><h2>Saham</h2></div><span class="tag">Ringkasan saham</span></div>
     <div class="metric-grid">
-      <article class="metric metric-feature"><span>Total Nilai Investasi Saham</span><strong id="stockValue">Rp0</strong><small>Modal diinvestasikan + untung/rugi mengambang</small></article>
-      <article class="metric"><span>Total Modal Diinvestasikan</span><strong id="stockCapital">Rp0</strong><small>Dihitung dari transaksi pembelian dan penjualan</small></article>
-      <article class="metric"><span>Total Kas Investasi</span><strong id="stockCash">Rp0</strong><small>Saldo awal + riwayat kas</small></article>
+      <article class="metric"><span>Nilai Kas Saham</span><strong id="stockCash">Rp0</strong><small>Saldo awal + transaksi kas setelah fee</small></article>
+      <article class="metric"><span>Nilai Investasi Saat Ini</span><strong id="stockValue">Rp0</strong><small>Modal diinvestasikan + untung/rugi mengambang</small></article>
+      <article class="metric metric-feature"><span>Nilai Bersih Investasi</span><strong id="stockNet">Rp0</strong><small>Nilai kas + nilai investasi saat ini</small></article>
+      <article class="metric"><span>Modal Diinvestasikan</span><strong id="stockCapital">Rp0</strong><small>Modal awal + pembelian − penjualan bruto</small></article>
       <article class="metric"><span>Untung/Rugi Realisasi</span><strong id="stockRealized">Rp0</strong><small>Input manual</small></article>
       <article class="metric"><span>Untung/Rugi Mengambang</span><strong id="stockFloating">Rp0</strong><small>Input manual</small></article>
       <article class="metric"><span>Persentase Realisasi</span><strong id="stockRealizedPct">0,00%</strong><small>Realisasi ÷ (modal + kas) × 100%</small></article>
       <article class="metric"><span>Persentase Mengambang</span><strong id="stockFloatingPct">0,00%</strong><small>Floating ÷ modal × 100%</small></article>
     </div>
     <div class="toolbar"><div><h3>Riwayat kas saham</h3><p class="muted">Setoran, penarikan, pembelian, dan penjualan saham.</p></div><button class="btn btn-primary admin-only" id="addStockBtn">＋ Tambah riwayat</button></div>
-    <div class="table-wrap"><table><thead><tr><th>Tanggal</th><th>Jenis</th><th>Sumber</th><th>Nominal kas</th><th>Modal dilepas</th><th>Catatan</th><th class="admin-only">Aksi</th></tr></thead><tbody id="stockRows"><tr><td colspan="7" class="empty">Belum ada riwayat.</td></tr></tbody></table></div>
+    <div class="table-wrap"><table><thead><tr><th>Tanggal</th><th>Jenis</th><th>Sumber</th><th>Nominal transaksi</th><th>Fee</th><th>Catatan</th><th class="admin-only">Aksi</th></tr></thead><tbody id="stockRows"><tr><td colspan="7" class="empty">Belum ada riwayat.</td></tr></tbody></table></div>
   </section>
   <section id="savingsPanel" class="panel hidden">
     <div class="section-heading"><div><p class="eyebrow">PORTOFOLIO 02</p><h2>Simpanan Berbunga</h2></div><span class="tag">Ringkasan simpanan</span></div>
     <div class="metric-grid savings-grid">
-      <article class="metric metric-feature"><span>Total Nilai Simpanan</span><strong id="savingsValue">Rp0</strong><small>Total pokok + keuntungan realisasi</small></article>
-      <article class="metric"><span>Riwayat Bunga</span><strong id="savingsProfit">Rp0</strong><small>Akumulasi seluruh keuntungan realisasi yang pernah dicatat</small></article>
+      <article class="metric metric-feature"><span>Total Nilai Simpanan</span><strong id="savingsValue">Rp0</strong><small>Saldo awal + penambahan − penarikan</small></article>
+      <article class="metric"><span>Riwayat Bunga</span><strong id="savingsProfit">Rp0</strong><small>Akumulasi bunga yang pernah dicatat</small></article>
     </div>
-    <div class="toolbar"><div><h3>Riwayat saldo simpanan</h3><p class="muted">Penambahan pokok, keuntungan realisasi, dan penarikan saldo.</p></div><button class="btn btn-primary admin-only" id="addSavingsBtn">＋ Tambah riwayat</button></div>
+    <div class="toolbar"><div><h3>Riwayat simpanan</h3><p class="muted">Penambahan pokok, keuntungan realisasi, dan penarikan saldo.</p></div><button class="btn btn-primary admin-only" id="addSavingsBtn">＋ Tambah riwayat</button></div>
     <div class="table-wrap"><table><thead><tr><th>Tanggal</th><th>Jenis</th><th>Sumber</th><th>Nominal</th><th>Catatan</th><th class="admin-only">Aksi</th></tr></thead><tbody id="savingsRows"><tr><td colspan="6" class="empty">Belum ada riwayat.</td></tr></tbody></table></div>
   </section>
   <footer>Jurnal Investasi <span>•</span> 2026</footer>
