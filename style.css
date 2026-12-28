@@ -53,8 +53,3 @@
 @media(max-width:720px){.updated{text-align:left;margin-left:auto;min-width:210px}}
 /* Sembunyikan nilai finansial tanpa mengubah tanggal pembaruan */
 .numbers-hidden .sensitive-number{user-select:none}
-/* Memberi jarak antara waktu pembaruan dan kartu total aset */
-#lastUpdated {
-  display: block;
-  margin-bottom: 28px;
-}

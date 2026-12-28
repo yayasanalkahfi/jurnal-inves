@@ -9,12 +9,21 @@ const number=n=>Number(n)||0;
 const pct=n=>`${(Number.isFinite(n)?n:0).toLocaleString("id-ID",{minimumFractionDigits:2,maximumFractionDigits:2})}%`;
 const dateText=v=>{if(!v)return "—";const d=v.toDate?v.toDate():new Date(v+"T00:00:00");return new Intl.DateTimeFormat("id-ID",{day:"2-digit",month:"short",year:"numeric"}).format(d)};
 const feeOf=t=>number(t.feeAmount??(number(t.amount)*number(t.feePercent)/100));
-let isAdmin=false,numbersHidden=false;
+let isAdmin=false,numbersHidden=true,accessGrantedThisLaunch=false,accessPinForSession="",switchingBackToViewer=false;
 let settings={stockOpeningCash:0,stockOpeningCapital:0,stockRealized:0,stockFloating:0,savingsOpeningPrincipal:0,savingsRealized:0};
 let stock=[],savings=[],unsubscribeSettings=null,unsubStock=null,unsubSavings=null;
 
 function setStatus(s){$("syncStatus").textContent=s}
-function showGate(show){$("accessGate").classList.toggle("hidden",!show);if(show){$("accessPin").value="";}}
+function showGate(show){$("accessGate").classList.toggle("hidden",!show);if(show){$("accessPin").value="";numbersHidden=true;applyNumberVisibility();}}
+async function logoutAdmin(){
+ switchingBackToViewer=true;
+ try{
+  await signOut(auth);
+  if(accessPinForSession){const cred=await signInWithEmailAndPassword(auth,ACCESS_EMAIL,accessPinForSession);await handleAuthenticatedUser(cred.user);}
+  else{accessGrantedThisLaunch=false;showGate(true);setStatus("Masukkan PIN akses");}
+ }catch(e){accessGrantedThisLaunch=false;showGate(true);setStatus("Akses terkunci");console.error(e)}
+ finally{switchingBackToViewer=false}
+}
 function stopSubscriptions(){unsubscribeSettings?.();unsubStock?.();unsubSavings?.();unsubscribeSettings=unsubStock=unsubSavings=null}
 function updateRole(){document.body.classList.toggle("is-admin",isAdmin);$("adminBtn").classList.toggle("hidden",isAdmin);$("logoutBtn").classList.toggle("hidden",!isAdmin)}
 function setSensitive(el,value){if(!el)return;el.dataset.actual=String(value);el.classList.add("sensitive-number");el.textContent=numbersHidden?"••••••":String(value)}
@@ -74,16 +83,21 @@ function openTransaction(isStock,id=null){
 }
 async function removeTransaction(isStock,id){if(!confirm("Hapus riwayat ini? Perhitungan dashboard akan ikut berubah."))return;const rows=(isStock?stock:savings).filter(t=>t.id!==id);if(isStock&&stockCashBalance(rows)<0)throw Error("Penghapusan ini akan membuat saldo kas negatif.");if(!isStock&&savingsBalance(rows)<0)throw Error("Penghapusan ini akan membuat saldo pasar uang negatif.");await deleteDoc(doc(db,isStock?"stock_transactions":"savings_transactions",id));await setDoc(doc(db,"portfolio_settings","main"),{updatedAt:serverTimestamp()},{merge:true})}
 
-$("adminBtn").onclick=openLogin;$("logoutBtn").onclick=()=>signOut(auth);$("manualBtn").onclick=openSettings;$("addStockBtn").onclick=()=>openTransaction(true);$("addSavingsBtn").onclick=()=>openTransaction(false);
+$("adminBtn").onclick=openLogin;$("logoutBtn").onclick=logoutAdmin;$("manualBtn").onclick=openSettings;$("addStockBtn").onclick=()=>openTransaction(true);$("addSavingsBtn").onclick=()=>openTransaction(false);
 $("toggleNumbers").onclick=()=>{numbersHidden=!numbersHidden;applyNumberVisibility()};
-$("accessForm").addEventListener("submit",async e=>{e.preventDefault();$("accessError").textContent="";try{await signInWithEmailAndPassword(auth,ACCESS_EMAIL,$("accessPin").value)}catch(err){const messages={"auth/invalid-credential":"Email akun tidak ditemukan atau PIN/password tidak cocok.","auth/user-not-found":"Akun akses belum terdaftar pada project Firebase ini.","auth/wrong-password":"PIN/password akun akses tidak cocok.","auth/operation-not-allowed":"Metode Email/Password belum diaktifkan di Firebase Authentication.","auth/unauthorized-domain":"Domain website belum diizinkan di Firebase Authentication.","auth/api-key-not-valid":"API key Firebase pada firebase-config.js tidak cocok."};$("accessError").textContent=(messages[err.code]||"Login gagal. Periksa konfigurasi Firebase.")+" ("+(err.code||"unknown")+")";console.error("Login akses gagal:",err.code,err.message)}});
+applyNumberVisibility();
+$("accessForm").addEventListener("submit",async e=>{e.preventDefault();$("accessError").textContent="";try{const pin=$("accessPin").value;await signInWithEmailAndPassword(auth,ACCESS_EMAIL,pin);accessPinForSession=pin;accessGrantedThisLaunch=true;await handleAuthenticatedUser(auth.currentUser);showGate(false)}catch(err){$("accessError").textContent="PIN akses salah atau akun akses belum tersedia.";console.error(err)}});
 $("closeModal").onclick=$("cancelModal").onclick=()=>$("modal").classList.add("hidden");$("modal").addEventListener("click",e=>{if(e.target===$("modal"))$("modal").classList.add("hidden")});
 document.querySelectorAll(".tab").forEach(b=>b.onclick=()=>{document.querySelectorAll(".tab").forEach(x=>x.classList.toggle("active",x===b));$("stocksPanel").classList.toggle("hidden",b.dataset.tab!=="stocks");$("savingsPanel").classList.toggle("hidden",b.dataset.tab!=="savings")});
 $("speakTotalAssets")?.addEventListener("click",()=>{if(!("speechSynthesis" in window))return;const raw=$("totalAssets").dataset.actual||$("totalAssets").textContent;if(numbersHidden)return;const msg=new SpeechSynthesisUtterance("Total aset keseluruhan "+raw);msg.lang="id-ID";speechSynthesis.cancel();speechSynthesis.speak(msg)});
-showGate(true);setStatus("Menunggu PIN akses…");
-onAuthStateChanged(auth,async user=>{
+async function handleAuthenticatedUser(user){
  const email=user?.email||"",allowed=!!user&&(email===ACCESS_EMAIL||email===ADMIN_EMAIL);isAdmin=!!user&&email===ADMIN_EMAIL;updateRole();
- if(!allowed){stopSubscriptions();isAdmin=false;updateRole();showGate(true);stock=[];savings=[];settings={stockOpeningCash:0,stockOpeningCapital:0,stockRealized:0,stockFloating:0,savingsOpeningPrincipal:0,savingsRealized:0};render();setStatus("Akses terkunci");return}
+ if(!allowed){accessGrantedThisLaunch=false;accessPinForSession="";stopSubscriptions();isAdmin=false;updateRole();numbersHidden=true;applyNumberVisibility();showGate(true);stock=[];savings=[];settings={stockOpeningCash:0,stockOpeningCapital:0,stockRealized:0,stockFloating:0,savingsOpeningPrincipal:0,savingsRealized:0};render();setStatus("Akses terkunci");return}
  showGate(false);$("accessError").textContent="";
  try{if(isAdmin)await ensureSettings();subscribeData();setStatus(isAdmin?"Admin aktif · Tersinkron":"Akses aktif · Tersinkron")}catch(e){setStatus("Koneksi gagal");console.error(e)}
+}
+showGate(true);setStatus("Menunggu PIN akses…");
+onAuthStateChanged(auth,async user=>{
+ if(!accessGrantedThisLaunch){if(!switchingBackToViewer){stopSubscriptions();isAdmin=false;updateRole();showGate(true);setStatus("Menunggu PIN akses…")}return}
+ await handleAuthenticatedUser(user);
 });
